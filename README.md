@@ -52,6 +52,9 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | A planted symlink at the temp name of a write | Temp files get a random name and `O_EXCL` | `TestWriteOverSymlinkReplacesTheLink` |
 | Escape codes in model output repainting the approval prompt | Control and bidi characters are escaped; long content shows its full size and how much is hidden | `TestApprovalShowsEverythingSafely` |
 | Credentials in a gateway URL | Error messages carry kind, status, request id and the API's message, never the URL | `TestTransportError` |
+| Streamed tool input that is not valid JSON | The SDK would quietly turn it into `{}`. The adapter keeps the raw fragments and flags the call; the engine answers `{"INVALID_JSON": ...}` and never runs the tool | `TestStreamMarksBrokenToolInput`, `TestInvalidToolInputIsNeverRun` |
+| The transcript outgrows a sensible context size | Past `CompactAt` tokens the model summarizes the run, and the next turn starts from the task plus that summary alone | `TestCompactionStartsFromASummary` |
+| The model will not write the summary | Compaction is switched off for the run and it carries on uncompacted | `TestFailedSummaryTurnsCompactionOff` |
 
 ## Design decisions
 
@@ -72,6 +75,21 @@ every turn, which is what prompt caching needs.
 **Tool errors are data, not exceptions.** A failing tool is something the
 model can work around: read another file, fix its input. Only the model
 failing for good, or the caller's context, ends a run with an error.
+
+**Compaction restarts from one summary.** It is tempting to summarize only
+the old turns and keep the recent ones verbatim. That breaks: Claude signs
+its thinking blocks against the history they were written in, and a kept
+turn replayed after a summary now has a different history. So the summary
+call sends the whole transcript plus a summarization prompt (same system
+prompt and tools, so it reads from the prompt cache), and the next turn is a
+single user message: the task and the summary. The size check uses the
+token counts the provider returns, not an estimate.
+
+**Streaming is a capability, not a mode.** A model that implements
+`llm.Streamer` reports each turn fragment by fragment as `EventDelta`;
+the `Response` at the end is the same one `Generate` returns, so nothing
+else in the engine changes. The JSONL trace leaves deltas out because
+`model_reply` already has the full text.
 
 **Every tool_use gets a tool_result.** Even on cancel. A transcript with an
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
@@ -97,6 +115,11 @@ bin/wayne -trace run.jsonl -v "find every TODO and group them by package"
 | `-effort` | API default | `low` … `max` |
 | `-max-steps`, `-max-tokens`, `-timeout` | 25, none, 10m | the run's budget |
 | `-trace` | none | JSONL file, one event per line |
+| `-stream` | on | print the model's text as it is written |
+| `-compact-at` | 200000 | summarize into a fresh context past this many tokens; 0 never |
+
+When `ANTHROPIC_BASE_URL` is set, the CLI leaves `eager_input_streaming`
+off, because gateways in front of the API may reject the field.
 
 Exit codes: 0 answered, 1 failed or canceled, 2 usage, 3 stopped by a budget,
 a refusal or truncation.
@@ -132,13 +155,15 @@ make test    # go vet + go test -race, all offline
 
 The adapter tests run the real SDK against a fake Messages API server, so
 they check the JSON on the wire: tool schemas, `tool_result` grouping,
-thinking signatures, cache control, effort.
+thinking signatures, cache control, effort, and server-sent event streams.
+The CLI tests replay the same canned replies as SSE, so the default
+streaming path is what they cover.
 
 ## Roadmap
 
-1. **Run engine** (this): loop, budgets, tools, approvals, events, CLI.
-2. **Streaming and context management**: stream tokens to the observer;
-   clear old tool results and compact long transcripts.
+1. **Run engine** (done): loop, budgets, tools, approvals, events, CLI.
+2. **Streaming and context management** (done): stream turns to the
+   observer, guard streamed tool input, compact long runs into a summary.
 3. **Durable runs**: checkpoint after every step, resume after a crash,
    idempotency keys so a retried step never repeats a side effect.
 4. **MCP client**: load tools from any MCP server.
