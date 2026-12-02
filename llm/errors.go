@@ -22,14 +22,19 @@ type Error struct {
 	Kind      ErrorKind
 	Status    int
 	RequestID string
-	Err       error
+	// Message is safe to log and trace: adapters keep URLs and credentials
+	// out of it.
+	Message string
+	// Err is the underlying error. Error() leaves it out because provider
+	// errors can carry the full request URL.
+	Err error
 }
 
 func (e *Error) Error() string {
 	if e.Status != 0 {
-		return fmt.Sprintf("llm %s (HTTP %d, request %s): %v", e.Kind, e.Status, e.RequestID, e.Err)
+		return fmt.Sprintf("llm %s (HTTP %d, request %s): %s", e.Kind, e.Status, e.RequestID, e.Message)
 	}
-	return fmt.Sprintf("llm %s: %v", e.Kind, e.Err)
+	return fmt.Sprintf("llm %s: %s", e.Kind, e.Message)
 }
 
 func (e *Error) Unwrap() error { return e.Err }

@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 
 	sdk "github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
@@ -200,8 +202,38 @@ func classify(ctx context.Context, err error) error {
 			Kind:      llm.KindForStatus(apiErr.StatusCode),
 			Status:    apiErr.StatusCode,
 			RequestID: apiErr.RequestID,
+			Message:   apiMessage(apiErr),
 			Err:       err,
 		}
 	}
-	return &llm.Error{Kind: llm.ErrTransport, Err: err}
+	return &llm.Error{Kind: llm.ErrTransport, Message: transportMessage(err), Err: err}
+}
+
+// apiMessage is the API's own explanation, without the request URL that
+// the SDK's Error() puts in front of it.
+func apiMessage(e *sdk.Error) string {
+	var body struct {
+		Error struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(e.RawJSON()), &body) == nil && body.Error.Message != "" {
+		return body.Error.Type + ": " + body.Error.Message
+	}
+	return http.StatusText(e.StatusCode)
+}
+
+// transportMessage drops the user info and query string from the URL in a
+// network error, where gateways sometimes put credentials.
+func transportMessage(err error) string {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err.Error()
+	}
+	host := "the API"
+	if u, perr := url.Parse(ue.URL); perr == nil {
+		host = u.Host
+	}
+	return fmt.Sprintf("%s %s: %v", ue.Op, host, ue.Err)
 }

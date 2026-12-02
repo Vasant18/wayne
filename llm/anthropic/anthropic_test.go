@@ -145,17 +145,23 @@ func TestErrorClassification(t *testing.T) {
 		if !errors.As(err, &le) || le.Kind != c.kind || le.Status != c.status || le.Retryable() != c.retryable || le.RequestID != "req_test" {
 			t.Errorf("HTTP %d: got %#v", c.status, err)
 		}
+		if msg := err.Error(); !strings.Contains(msg, c.errType+": nope") || strings.Contains(msg, "http://") {
+			t.Errorf("HTTP %d: message %q should carry the API message and no URL", c.status, msg)
+		}
 	}
 }
 
 func TestTransportError(t *testing.T) {
 	m := New(Config{Options: []option.RequestOption{
-		option.WithBaseURL("http://127.0.0.1:1"), option.WithAPIKey("k"), option.WithMaxRetries(0),
+		option.WithBaseURL("http://user:hunter2@127.0.0.1:1/?key=hunter2"), option.WithAPIKey("k"), option.WithMaxRetries(0),
 	}})
 	_, err := m.Generate(context.Background(), llm.Request{Messages: []llm.Message{llm.UserText("hi")}, MaxTokens: 10})
 	var le *llm.Error
 	if !errors.As(err, &le) || le.Kind != llm.ErrTransport || !le.Retryable() {
 		t.Errorf("got %#v", err)
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("credentials leaked into the error: %s", err)
 	}
 }
 
