@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/Vasant18/wayne/llm"
@@ -39,6 +40,47 @@ func (m *Model) Generate(ctx context.Context, req llm.Request) (llm.Response, er
 	turn := m.turns[n]
 	m.mu.Unlock()
 	return turn(req)
+}
+
+// Stream plays the turn back as deltas, a few words at a time, then
+// returns the full response.
+func (m *Model) Stream(ctx context.Context, req llm.Request, onDelta func(llm.Delta)) (llm.Response, error) {
+	resp, err := m.Generate(ctx, req)
+	if err != nil {
+		return resp, err
+	}
+	for i, b := range resp.Message.Blocks {
+		switch b.Kind {
+		case llm.KindText:
+			for _, chunk := range chunks(b.Text, 3) {
+				onDelta(llm.Delta{Kind: llm.DeltaText, Index: i, Text: chunk})
+			}
+		case llm.KindToolUse:
+			raw := string(b.Input)
+			if b.InvalidInput != "" {
+				raw = b.InvalidInput
+			}
+			for _, chunk := range chunks(raw, 1) {
+				onDelta(llm.Delta{Kind: llm.DeltaToolInput, Index: i, Text: chunk, ToolName: b.ToolName})
+			}
+		}
+	}
+	return resp, nil
+}
+
+// chunks splits s into pieces of n words, keeping the spaces, so joining
+// the pieces gives back s.
+func chunks(s string, n int) []string {
+	var out []string
+	words := strings.SplitAfter(s, " ")
+	for len(words) > n {
+		out = append(out, strings.Join(words[:n], ""))
+		words = words[n:]
+	}
+	if rest := strings.Join(words, ""); rest != "" {
+		out = append(out, rest)
+	}
+	return out
 }
 
 // Requests returns copies of every request seen so far.

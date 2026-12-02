@@ -41,6 +41,10 @@ type Block struct {
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	ToolName  string          `json:"tool_name,omitempty"`
 	Input     json.RawMessage `json:"input,omitempty"`
+	// InvalidInput holds what the model sent when it was not valid JSON,
+	// which can happen when tool input is streamed. Input is then {} so the
+	// block can still be sent back, and the tool must not run.
+	InvalidInput string `json:"invalid_input,omitempty"`
 
 	// KindToolResult (ToolUseID links it to the call)
 	IsError bool `json:"is_error,omitempty"`
@@ -158,6 +162,33 @@ type Response struct {
 // themselves and return an *Error when they give up.
 type Model interface {
 	Generate(ctx context.Context, req Request) (Response, error)
+}
+
+// DeltaKind is what a streamed fragment belongs to.
+type DeltaKind string
+
+const (
+	DeltaText      DeltaKind = "text"
+	DeltaThinking  DeltaKind = "thinking"
+	DeltaToolInput DeltaKind = "tool_input" // partial JSON, not parseable on its own
+)
+
+// Delta is a fragment of a turn, delivered while the model is still
+// generating it.
+type Delta struct {
+	Kind DeltaKind
+	// Index is the block of the turn the fragment belongs to.
+	Index int
+	Text  string
+	// ToolName is set on DeltaToolInput fragments.
+	ToolName string
+}
+
+// Streamer is a Model that can report a turn as it is generated. The
+// Response it returns is the same one Generate would have returned.
+type Streamer interface {
+	Model
+	Stream(ctx context.Context, req Request, onDelta func(Delta)) (Response, error)
 }
 
 // ModelFunc lets a plain function act as a Model.
