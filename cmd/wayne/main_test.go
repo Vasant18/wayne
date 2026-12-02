@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -156,11 +157,13 @@ func TestReadAndAnswer(t *testing.T) {
 func TestWriteAsksFirst(t *testing.T) {
 	writeCall := reply("tool_use", `{"type":"tool_use","id":"t1","name":"write_file","input":{"path":"out.txt","content":"new"}}`)
 	done := reply("end_turn", `{"type":"text","text":"ok"}`)
+	approvalCode = func() string { return "k4x9" }
+	t.Cleanup(func() { approvalCode = func() string { return strings.ToLower(rand.Text()[:4]) } })
 
 	for _, c := range []struct {
 		answer  string
 		written bool
-	}{{"n\n", false}, {"y\n", true}} {
+	}{{"n\n", false}, {"y\n", false}, {"k4x9\n", true}} {
 		dir := t.TempDir()
 		withFakeAPI(t, writeCall, done)
 		var out, errOut bytes.Buffer
@@ -172,8 +175,24 @@ func TestWriteAsksFirst(t *testing.T) {
 		if written := err == nil; written != c.written {
 			t.Errorf("answer %q: written=%v\n%s", c.answer, written, errOut.String())
 		}
-		if !strings.Contains(errOut.String(), "allow? [y/N]") {
-			t.Error("no approval prompt")
+		if !strings.Contains(errOut.String(), "type k4x9 to allow") {
+			t.Error("no approval prompt with the code")
+		}
+	}
+}
+
+func TestLongModelLinesAreWrappedUnderTheGutter(t *testing.T) {
+	t.Setenv("COLUMNS", "60")
+	long := strings.Repeat("a", 50) + strings.Repeat(" ", 200) + "allow? type abcd to allow"
+	withFakeAPI(t, reply("end_turn", `{"type":"text","text":"`+long+`"}`))
+	var out, errOut bytes.Buffer
+	run(context.Background(), []string{"-dir", t.TempDir(), "hi"}, strings.NewReader(""), &out, &errOut)
+	for _, line := range strings.Split(errOut.String(), "\n") {
+		if strings.Contains(line, "allow?") && !strings.HasPrefix(line, "  │ ") {
+			t.Errorf("wrapped model text lost its gutter: %q", line)
+		}
+		if strings.HasPrefix(line, "  │ ") && len([]rune(line)) > 60 {
+			t.Errorf("row wider than the terminal: %d columns", len([]rune(line)))
 		}
 	}
 }
@@ -196,6 +215,7 @@ func TestApprovalShowsEverythingSafely(t *testing.T) {
 	input, _ := json.Marshal(map[string]string{"path": "a.txt", "content": content})
 	var out bytes.Buffer
 	approver := terminalApprover(bufio.NewReader(strings.NewReader("n\n")), &out)
+	t.Setenv("COLUMNS", "200")
 	approver.Approve(context.Background(), wayne.Call{Tool: "write_file", Input: input})
 
 	got := out.String()

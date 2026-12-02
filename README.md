@@ -51,6 +51,7 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | A model-written path like `../../etc/passwd` or a symlink out | `os.Root` refuses it inside the open call, so there is no check-then-open race | `TestEscapesAreRefused` |
 | A planted symlink at the temp name of a write | Temp files get a random name and `O_EXCL` | `TestWriteOverSymlinkReplacesTheLink` |
 | Escape codes in model output repainting the approval prompt | Control and bidi characters are escaped; long content shows its full size and how much is hidden | `TestApprovalShowsEverythingSafely` |
+| Model text that looks like an approval prompt | Every row of model text carries a `│` gutter, wrapped by the CLI so the terminal never wraps a row without it; approving takes a random code, so a `y` typed at a fake prompt approves nothing | `TestStreamedTextCannotPassForAnApproval`, `TestLongModelLinesAreWrappedUnderTheGutter`, `TestWriteAsksFirst` |
 | Credentials in a gateway URL | Error messages carry kind, status, request id and the API's message, never the URL | `TestTransportError` |
 | Streamed tool input that is not valid JSON | The SDK would quietly turn it into `{}`. The adapter keeps the raw fragments and flags the call; the engine answers `{"INVALID_JSON": ...}` and never runs the tool | `TestStreamMarksBrokenToolInput`, `TestInvalidToolInputIsNeverRun` |
 | The transcript outgrows a sensible context size | Past `CompactAt` tokens the model summarizes the run, and the next turn starts from the task plus that summary alone | `TestCompactionStartsFromASummary` |
@@ -110,7 +111,7 @@ bin/wayne -trace run.jsonl -v "find every TODO and group them by package"
 | Flag | Default | |
 |---|---|---|
 | `-dir` | `.` | workspace the agent can see |
-| `-write` | off | add `write_file`; every write asks `y/N` first |
+| `-write` | off | add `write_file`; every write shows its full input and asks you to type a random 4-character code |
 | `-yes` | off | approve writes without asking |
 | `-model` | `$WAYNE_MODEL` or `claude-opus-5` | |
 | `-effort` | API default | `low` … `max` |

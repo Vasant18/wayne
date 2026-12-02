@@ -3,10 +3,13 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -19,6 +22,8 @@ import (
 // text is printed as it arrives, so you can read along.
 func printer(w io.Writer, verbose bool) wayne.Observer {
 	streaming := false // text of the current turn is being printed live
+	col := 0           // columns used on the current streamed row
+	width := textWidth()
 	return func(e wayne.Event) {
 		if streaming && e.Type != wayne.EventDelta {
 			fmt.Fprintln(w)
@@ -31,13 +36,29 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			if e.DeltaKind != llm.DeltaText {
 				return
 			}
-			// Every line of model text carries the gutter, so it can never
-			// pass for the engine's own output, approval prompts included.
+			// Every row of model text carries the gutter, so it can never pass
+			// for the engine's own output, approval prompts included. Rows
+			// are wrapped here rather than by the terminal, because a row
+			// the terminal wraps would continue without the gutter.
 			if !streaming {
 				fmt.Fprint(w, modelGutter)
-				streaming = true
+				streaming, col = true, 0
 			}
-			fmt.Fprint(w, strings.ReplaceAll(safeText(e.Text), "\n", "\n"+modelGutter))
+			var b strings.Builder
+			for _, r := range safeText(e.Text) {
+				if r == '\n' {
+					b.WriteString("\n" + modelGutter)
+					col = 0
+					continue
+				}
+				if col+runeWidth(r) > width {
+					b.WriteString("\n" + modelGutter)
+					col = 0
+				}
+				b.WriteRune(r)
+				col += runeWidth(r)
+			}
+			fmt.Fprint(w, b.String())
 		case wayne.EventModelReply:
 			if e.Error != "" {
 				fmt.Fprintf(w, "  model error: %s\n", safe(e.Error))
@@ -104,16 +125,60 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 					fmt.Fprintf(w, "      [%d more lines not shown]\n", len(lines)-i)
 					break
 				}
-				fmt.Fprintf(w, "      | %s\n", safe(line))
+				for _, row := range wrap(safe(line), textWidth()-4) {
+					fmt.Fprintf(w, "      | %s\n", row)
+				}
 			}
 		}
-		fmt.Fprint(w, "  allow? [y/N] ")
+		// A random code instead of y/N: a key typed early, at a fake prompt
+		// the model printed, cannot approve the real one. Anything already
+		// buffered is thrown away for the same reason.
+		code := approvalCode()
+		_, _ = in.Discard(in.Buffered())
+		fmt.Fprintf(w, "  type %s to allow, anything else denies: ", code)
 		line, _ := in.ReadString('\n')
-		if strings.EqualFold(strings.TrimSpace(line), "y") {
+		if strings.TrimSpace(line) == code {
 			return wayne.Decision{Allow: true}
 		}
 		return wayne.Decision{Reason: "the user declined this call"}
 	})
+}
+
+// approvalCode is a variable so tests can fix it.
+var approvalCode = func() string { return strings.ToLower(rand.Text()[:4]) }
+
+// textWidth is how many columns model text may use after its gutter.
+func textWidth() int {
+	cols, err := strconv.Atoi(os.Getenv("COLUMNS"))
+	if err != nil || cols < 40 {
+		cols = 80
+	}
+	return cols - len([]rune(modelGutter)) - 1
+}
+
+// runeWidth counts wide (mostly East Asian) characters as two columns. It
+// errs on the wide side: wrapping early is harmless, wrapping late is not.
+func runeWidth(r rune) int {
+	if r >= 0x1100 {
+		return 2
+	}
+	return 1
+}
+
+func wrap(s string, width int) []string {
+	var rows []string
+	var b strings.Builder
+	col := 0
+	for _, r := range s {
+		if col+runeWidth(r) > width {
+			rows = append(rows, b.String())
+			b.Reset()
+			col = 0
+		}
+		b.WriteRune(r)
+		col += runeWidth(r)
+	}
+	return append(rows, b.String())
 }
 
 const (
