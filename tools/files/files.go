@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -277,18 +278,38 @@ func (w *Workspace) writeFile() tool.Tool {
 				return "", relErr(err)
 			}
 		}
-		// Write to a temp file, then rename over the target: a crash or a
-		// full disk leaves the old file intact, never a half-written one.
-		tmp := p + ".wayne-tmp"
-		if err := w.root.WriteFile(tmp, []byte(in.Content), 0o644); err != nil {
-			return "", relErr(err)
-		}
-		if err := w.root.Rename(tmp, p); err != nil {
-			_ = w.root.Remove(tmp)
+		if err := w.atomicWrite(p, []byte(in.Content)); err != nil {
 			return "", relErr(err)
 		}
 		return fmt.Sprintf("wrote %d bytes to %s", len(in.Content), p), nil
 	}, tool.NeedsApproval())
+}
+
+// atomicWrite writes to a temp file, then renames it over p: a crash or a
+// full disk leaves the old file intact, never a half-written one.
+//
+// The temp name is random and opened with O_EXCL, which fails on any
+// existing path, symlinks included. A fixed name could be planted as a
+// symlink beforehand, sending approved content to some other file.
+func (w *Workspace) atomicWrite(p string, data []byte) error {
+	tmp := fmt.Sprintf("%s.wayne-%s.tmp", p, rand.Text()[:12])
+	f, err := w.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		_ = w.root.Remove(tmp)
+		return err
+	}
+	// Rename replaces p itself. If p is a symlink, the link is replaced by
+	// the new file; whatever it pointed to is left alone.
+	if err := w.root.Rename(tmp, p); err != nil {
+		_ = w.root.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // relErr strips the absolute workspace path out of OS errors, so the model

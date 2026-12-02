@@ -146,7 +146,24 @@ func TestWriteFile(t *testing.T) {
 	if string(got) != "hello" {
 		t.Errorf("file holds %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "new/deep/file.txt.wayne-tmp")); err == nil {
-		t.Error("temp file left behind")
+	if left, _ := filepath.Glob(filepath.Join(dir, "new/deep/*.tmp")); len(left) > 0 {
+		t.Errorf("temp files left behind: %v", left)
+	}
+}
+
+func TestWriteOverSymlinkReplacesTheLink(t *testing.T) {
+	w, dir := workspace(t)
+	if err := os.Symlink("main.go", filepath.Join(dir, "alias.go")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, w.WriteTool(), map[string]string{"path": "alias.go", "content": "new"}); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Lstat(filepath.Join(dir, "alias.go"))
+	if info.Mode()&os.ModeSymlink != 0 {
+		t.Error("alias.go is still a symlink")
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "main.go")); !strings.HasPrefix(string(got), "package main") {
+		t.Errorf("the symlink target was overwritten: %q", got)
 	}
 }
