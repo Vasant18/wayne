@@ -1,0 +1,143 @@
+// Command wayne runs one agent task against a directory.
+//
+//	wayne -dir ~/code/project "explain how requests are routed"
+//	wayne -write "add a README section on configuration"
+//
+// The agent can list, read and search files under -dir. With -write it can
+// also write files there, after you approve each write.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/option"
+
+	"github.com/Vasant18/wayne"
+	"github.com/Vasant18/wayne/llm"
+	"github.com/Vasant18/wayne/llm/anthropic"
+	"github.com/Vasant18/wayne/tool"
+	"github.com/Vasant18/wayne/tools/files"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// sdkOptions lets tests point the CLI at a fake API.
+var sdkOptions []option.RequestOption
+
+const systemPrompt = `You are WAYNE, an agent working inside one directory, the workspace.
+All paths are relative to the workspace. Look at the files before you answer
+questions about them, and say which files your answer is based on.
+Be direct and concise.`
+
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("wayne", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	dir := fl.String("dir", ".", "workspace directory")
+	model := fl.String("model", envOr("WAYNE_MODEL", anthropic.DefaultModel), "model id")
+	effort := fl.String("effort", "", "low, medium, high, xhigh or max")
+	write := fl.Bool("write", false, "let the agent write files (each write asks first)")
+	yes := fl.Bool("yes", false, "approve every write without asking")
+	maxSteps := fl.Int("max-steps", 25, "model calls before giving up")
+	maxTokens := fl.Int("max-tokens", 0, "token budget for the run, 0 for none")
+	timeout := fl.Duration("timeout", 10*time.Minute, "wall-clock budget for the run")
+	tracePath := fl.String("trace", "", "write a JSONL trace of the run to this file")
+	verbose := fl.Bool("v", false, "print tool output too")
+	fl.Usage = func() {
+		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
+		fl.PrintDefaults()
+	}
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	task := strings.TrimSpace(strings.Join(fl.Args(), " "))
+	if task == "" {
+		fl.Usage()
+		return 2
+	}
+
+	ws, err := files.Open(*dir)
+	if err != nil {
+		fmt.Fprintln(stderr, "wayne:", err)
+		return 1
+	}
+	defer ws.Close()
+
+	tools := ws.ReadTools()
+	if *write {
+		tools = append(tools, ws.WriteTool())
+	}
+	reg, err := tool.NewRegistry(tools...)
+	if err != nil {
+		fmt.Fprintln(stderr, "wayne:", err)
+		return 1
+	}
+
+	observer := printer(stderr, *verbose)
+	if *tracePath != "" {
+		f, err := os.Create(*tracePath)
+		if err != nil {
+			fmt.Fprintln(stderr, "wayne:", err)
+			return 1
+		}
+		defer f.Close()
+		observer = wayne.Observers(observer, wayne.JSONL(f))
+	}
+
+	var approver wayne.Approver = terminalApprover(bufio.NewReader(stdin), stderr)
+	if *yes {
+		approver = wayne.AllowAll
+	}
+
+	engine, err := wayne.New(wayne.Config{
+		Model:    anthropic.New(anthropic.Config{Model: *model, Effort: *effort, Options: sdkOptions}),
+		Tools:    reg,
+		System:   systemPrompt,
+		Budget:   wayne.Budget{MaxSteps: *maxSteps, MaxTokens: *maxTokens, MaxDuration: *timeout},
+		Approver: approver,
+		Observer: observer,
+	})
+	if err != nil {
+		fmt.Fprintln(stderr, "wayne:", err)
+		return 1
+	}
+
+	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", *model, ws.Dir(), reg.Len())
+	res, err := engine.Run(ctx, task)
+	if res != nil && res.Output != "" {
+		fmt.Fprintln(stdout, strings.TrimSpace(res.Output))
+	}
+	if err != nil {
+		var le *llm.Error
+		if errors.As(err, &le) && le.Kind == llm.ErrAuth {
+			fmt.Fprintln(stderr, "wayne: the API rejected the credentials; set ANTHROPIC_API_KEY")
+		}
+		fmt.Fprintln(stderr, "wayne:", err)
+	}
+	switch res.Status {
+	case wayne.StatusDone:
+		return 0
+	case wayne.StatusFailed, wayne.StatusCanceled:
+		return 1
+	}
+	return 3
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
