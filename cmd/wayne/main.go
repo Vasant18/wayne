@@ -55,6 +55,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	timeout := fl.Duration("timeout", 10*time.Minute, "wall-clock budget for the run")
 	tracePath := fl.String("trace", "", "write a JSONL trace of the run to this file")
 	verbose := fl.Bool("v", false, "print tool output too")
+	stream := fl.Bool("stream", true, "print the model's text as it is written")
+	compactAt := fl.Int("compact-at", 200_000, "summarize and start a fresh context past this many tokens, 0 never")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
 		fl.PrintDefaults()
@@ -101,13 +103,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		approver = wayne.AllowAll
 	}
 
+	claude := anthropic.New(anthropic.Config{
+		Model:   *model,
+		Effort:  *effort,
+		Options: sdkOptions,
+		// Gateways in front of the API may reject eager_input_streaming.
+		NoEagerToolInput: os.Getenv("ANTHROPIC_BASE_URL") != "",
+	})
 	engine, err := wayne.New(wayne.Config{
-		Model:    anthropic.New(anthropic.Config{Model: *model, Effort: *effort, Options: sdkOptions}),
-		Tools:    reg,
-		System:   systemPrompt,
-		Budget:   wayne.Budget{MaxSteps: *maxSteps, MaxTokens: *maxTokens, MaxDuration: *timeout},
-		Approver: approver,
-		Observer: observer,
+		Model:     claude,
+		Tools:     reg,
+		System:    systemPrompt,
+		Budget:    wayne.Budget{MaxSteps: *maxSteps, MaxTokens: *maxTokens, MaxDuration: *timeout},
+		Stream:    *stream,
+		CompactAt: *compactAt,
+		Approver:  approver,
+		Observer:  observer,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "wayne:", err)

@@ -12,14 +12,30 @@ import (
 	"unicode"
 
 	"github.com/Vasant18/wayne"
+	"github.com/Vasant18/wayne/llm"
 )
 
-// printer shows a run as it happens, one short line per event.
+// printer shows a run as it happens, one short line per event. Streamed
+// text is printed as it arrives, so you can read along.
 func printer(w io.Writer, verbose bool) wayne.Observer {
+	streaming := false // text of the current turn is being printed live
 	return func(e wayne.Event) {
+		if streaming && e.Type != wayne.EventDelta {
+			fmt.Fprintln(w)
+			streaming = false
+		}
 		switch e.Type {
 		case wayne.EventModelCall:
 			fmt.Fprintf(w, "· step %d: thinking\n", e.Step)
+		case wayne.EventDelta:
+			if e.DeltaKind != llm.DeltaText {
+				return
+			}
+			if !streaming {
+				fmt.Fprint(w, "  ")
+				streaming = true
+			}
+			fmt.Fprint(w, strings.ReplaceAll(safeText(e.Text), "\n", "\n  "))
 		case wayne.EventModelReply:
 			if e.Error != "" {
 				fmt.Fprintf(w, "  model error: %s\n", safe(e.Error))
@@ -27,9 +43,13 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			}
 			fmt.Fprintf(w, "  %s · %d in, %d cached, %d out · %s\n", e.StopReason,
 				e.Usage.InputTokens, e.Usage.CacheReadTokens, e.Usage.OutputTokens, ms(e.DurationMS))
-			if e.StopReason == "tool_use" && e.Text != "" {
-				fmt.Fprintf(w, "  %s\n", oneLine(e.Text, 160))
+		case wayne.EventCompact:
+			if e.Error != "" {
+				fmt.Fprintf(w, "  compaction failed: %s\n", safe(e.Error))
+				return
 			}
+			fmt.Fprintf(w, "  context at %d tokens: summarized into %s, starting a fresh window\n",
+				e.ContextTokens, size(e.Text))
 		case wayne.EventRetryTurn:
 			fmt.Fprintf(w, "  turn cut off, retrying with max_tokens %d\n", e.MaxTokens)
 		case wayne.EventToolStart:

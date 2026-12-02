@@ -24,23 +24,92 @@ func reply(stop string, content ...string) string {
 		`","usage":{"input_tokens":10,"output_tokens":5},"content":[` + strings.Join(content, ",") + `]}`
 }
 
-// withFakeAPI points the CLI at a server that plays replies in order.
+// withFakeAPI points the CLI at a server that plays replies in order. A
+// streaming request gets the same reply as server-sent events.
 func withFakeAPI(t *testing.T, replies ...string) {
 	t.Helper()
 	n := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		var req struct{ Stream bool }
+		_ = json.NewDecoder(r.Body).Decode(&req)
 		if n >= len(replies) {
 			http.Error(w, `{"type":"error","error":{"type":"api_error","message":"script ended"}}`, 500)
 			return
 		}
 		n++
+		if req.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, toSSE(t, replies[n-1]))
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, replies[n-1])
 	}))
 	t.Cleanup(srv.Close)
 	sdkOptions = []option.RequestOption{option.WithBaseURL(srv.URL), option.WithAPIKey("test"), option.WithMaxRetries(0)}
 	t.Cleanup(func() { sdkOptions = nil })
+}
+
+// toSSE replays a whole Messages API reply as a stream: each text block in
+// two deltas, each tool input as one partial_json delta.
+func toSSE(t *testing.T, reply string) string {
+	var msg struct {
+		Content    []map[string]any `json:"content"`
+		StopReason string           `json:"stop_reason"`
+		Usage      map[string]any   `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(reply), &msg); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	emit := func(v map[string]any) {
+		raw, _ := json.Marshal(v)
+		fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", v["type"], raw)
+	}
+	emit(map[string]any{"type": "message_start", "message": map[string]any{
+		"id": "msg", "type": "message", "role": "assistant", "model": "m",
+		"content": []any{}, "stop_reason": nil, "usage": msg.Usage}})
+	for i, block := range msg.Content {
+		switch block["type"] {
+		case "text":
+			text := block["text"].(string)
+			emit(map[string]any{"type": "content_block_start", "index": i, "content_block": map[string]any{"type": "text", "text": ""}})
+			for _, part := range []string{text[:len(text)/2], text[len(text)/2:]} {
+				emit(map[string]any{"type": "content_block_delta", "index": i, "delta": map[string]any{"type": "text_delta", "text": part}})
+			}
+		case "tool_use":
+			input, _ := json.Marshal(block["input"])
+			emit(map[string]any{"type": "content_block_start", "index": i, "content_block": map[string]any{
+				"type": "tool_use", "id": block["id"], "name": block["name"], "input": map[string]any{}}})
+			emit(map[string]any{"type": "content_block_delta", "index": i, "delta": map[string]any{"type": "input_json_delta", "partial_json": string(input)}})
+		}
+		emit(map[string]any{"type": "content_block_stop", "index": i})
+	}
+	emit(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": msg.StopReason, "stop_sequence": nil}, "usage": msg.Usage})
+	emit(map[string]any{"type": "message_stop"})
+	return b.String()
+}
+
+func TestStreamedTextIsShownLive(t *testing.T) {
+	withFakeAPI(t, reply("end_turn", `{"type":"text","text":"Streaming works."}`))
+	var out, errOut bytes.Buffer
+	if code := run(context.Background(), []string{"-dir", t.TempDir(), "say hi"}, strings.NewReader(""), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "\n  Streaming works.\n") {
+		t.Errorf("streamed text not shown in the log:\n%s", errOut.String())
+	}
+	if out.String() != "Streaming works.\n" {
+		t.Errorf("stdout %q", out.String())
+	}
+}
+
+func TestNoStreamFlag(t *testing.T) {
+	withFakeAPI(t, reply("end_turn", `{"type":"text","text":"plain"}`))
+	var out, errOut bytes.Buffer
+	if code := run(context.Background(), []string{"-dir", t.TempDir(), "-stream=false", "hi"}, strings.NewReader(""), &out, &errOut); code != 0 || out.String() != "plain\n" {
+		t.Fatalf("exit %d stdout %q\n%s", code, out.String(), errOut.String())
+	}
 }
 
 func TestReadAndAnswer(t *testing.T) {
