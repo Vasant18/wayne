@@ -1,0 +1,88 @@
+package wayne
+
+import (
+	"encoding/json"
+	"io"
+	"sync"
+	"time"
+
+	"github.com/Vasant18/wayne/llm"
+)
+
+// EventType names one moment of a run.
+type EventType string
+
+const (
+	EventRunStart   EventType = "run_start"
+	EventModelCall  EventType = "model_call"
+	EventModelReply EventType = "model_reply"
+	// EventRetryTurn means a turn was cut off at max_tokens and is being
+	// asked again with a bigger cap. The cut-off turn is not kept.
+	EventRetryTurn EventType = "retry_turn"
+	EventApproval  EventType = "approval"
+	EventToolStart EventType = "tool_start"
+	EventToolEnd   EventType = "tool_end"
+	EventRunEnd    EventType = "run_end"
+)
+
+// Event is one line of a run's trace. Only the fields for its Type are set.
+type Event struct {
+	Type EventType `json:"type"`
+	Time time.Time `json:"time"`
+	Step int       `json:"step"`
+
+	MaxTokens  int            `json:"max_tokens,omitempty"`
+	StopReason llm.StopReason `json:"stop_reason,omitempty"`
+	Usage      *llm.Usage     `json:"usage,omitempty"`
+	Text       string         `json:"text,omitempty"`
+
+	ToolUseID string          `json:"tool_use_id,omitempty"`
+	Tool      string          `json:"tool,omitempty"`
+	Input     json.RawMessage `json:"input,omitempty"`
+	Output    string          `json:"output,omitempty"`
+	IsError   bool            `json:"is_error,omitempty"`
+	Allowed   *bool           `json:"allowed,omitempty"`
+
+	DurationMS int64  `json:"duration_ms,omitempty"`
+	Status     Status `json:"status,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+// Observer receives events as they happen.
+type Observer func(Event)
+
+// Observers fans one event out to several observers, in order.
+func Observers(obs ...Observer) Observer {
+	return func(e Event) {
+		for _, o := range obs {
+			if o != nil {
+				o(e)
+			}
+		}
+	}
+}
+
+// JSONL writes each event as one JSON line: a trace you can grep, diff or
+// load into anything. Write errors are dropped so tracing can never break
+// a run.
+func JSONL(w io.Writer) Observer {
+	enc := json.NewEncoder(w)
+	return func(e Event) { _ = enc.Encode(e) }
+}
+
+// emitter serializes events, because parallel tool calls produce them from
+// several goroutines at once.
+type emitter struct {
+	mu  sync.Mutex
+	obs Observer
+}
+
+func (em *emitter) emit(e Event) {
+	if em.obs == nil {
+		return
+	}
+	e.Time = time.Now()
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	em.obs(e)
+}
