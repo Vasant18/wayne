@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/term"
+
 	"github.com/Vasant18/wayne"
 	"github.com/Vasant18/wayne/llm"
 )
@@ -23,7 +25,6 @@ import (
 func printer(w io.Writer, verbose bool) wayne.Observer {
 	streaming := false // text of the current turn is being printed live
 	col := 0           // columns used on the current streamed row
-	width := textWidth()
 	return func(e wayne.Event) {
 		if streaming && e.Type != wayne.EventDelta {
 			fmt.Fprintln(w)
@@ -44,6 +45,7 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 				fmt.Fprint(w, modelGutter)
 				streaming, col = true, 0
 			}
+			width := termWidth(w) - len([]rune(modelGutter))
 			var b strings.Builder
 			for _, r := range safeText(e.Text) {
 				if r == '\n' {
@@ -76,7 +78,8 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 		case wayne.EventRetryTurn:
 			fmt.Fprintf(w, "  turn cut off, retrying with max_tokens %d\n", e.MaxTokens)
 		case wayne.EventToolStart:
-			fmt.Fprintf(w, "  → %s %s\n", safe(e.Tool), oneLine(string(e.Input), 120))
+			name := oneLine(e.Tool, 40)
+			fmt.Fprintf(w, "  → %s %s\n", name, oneLine(string(e.Input), termWidth(w)-len([]rune(name))-5))
 		case wayne.EventToolEnd:
 			mark := "ok"
 			if e.IsError {
@@ -84,7 +87,7 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			}
 			fmt.Fprintf(w, "    %s · %s · %s\n", mark, size(e.Output), ms(e.DurationMS))
 			if verbose || e.IsError {
-				fmt.Fprintf(w, "    %s\n", oneLine(e.Output, 300))
+				fmt.Fprintf(w, "    %s\n", oneLine(e.Output, termWidth(w)-5))
 			}
 		case wayne.EventRunEnd:
 			fmt.Fprintf(w, "· %s after %d steps · %d tokens · %s\n", e.Status, e.Step, e.Usage.Total(), ms(e.DurationMS))
@@ -108,6 +111,9 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
+		// Every value, one line or many, is printed as "| " rows wrapped to
+		// the terminal, so no row of it can stand alone as a fake prompt.
+		width := termWidth(w) - 9
 		for _, k := range keys {
 			v, ok := fields[k].(string)
 			if !ok {
@@ -116,17 +122,20 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 			}
 			lines := strings.Split(v, "\n")
 			if len(lines) == 1 {
-				fmt.Fprintf(w, "    %s: %s\n", safe(k), safe(v))
-				continue
+				fmt.Fprintf(w, "    %s:\n", oneLine(k, 40))
+			} else {
+				fmt.Fprintf(w, "    %s: (%d bytes, %d lines)\n", oneLine(k, 40), len(v), len(lines))
 			}
-			fmt.Fprintf(w, "    %s: (%d bytes, %d lines)\n", safe(k), len(v), len(lines))
+			rows := 0
+		field:
 			for i, line := range lines {
-				if i == approvalLines {
-					fmt.Fprintf(w, "      [%d more lines not shown]\n", len(lines)-i)
-					break
-				}
-				for _, row := range wrap(safe(line), textWidth()-4) {
+				for _, row := range wrap(safe(line), width) {
+					if rows == approvalLines {
+						fmt.Fprintf(w, "      [cut at %d rows: %d of %d lines shown in full]\n", approvalLines, i, len(lines))
+						break field
+					}
 					fmt.Fprintf(w, "      | %s\n", row)
+					rows++
 				}
 			}
 		}
@@ -147,13 +156,22 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 // approvalCode is a variable so tests can fix it.
 var approvalCode = func() string { return strings.ToLower(rand.Text()[:4]) }
 
-// textWidth is how many columns model text may use after its gutter.
-func textWidth() int {
-	cols, err := strconv.Atoi(os.Getenv("COLUMNS"))
-	if err != nil || cols < 40 {
-		cols = 80
+// termWidth is the width of the terminal w writes to, asked fresh each time
+// so a resized window is picked up. Wrapping depends on it, so when it
+// cannot be read it falls back to COLUMNS, then to a narrow 60.
+func termWidth(w io.Writer) int {
+	cols := 0
+	if f, ok := w.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		cols, _, _ = term.GetSize(int(f.Fd()))
 	}
-	return cols - len([]rune(modelGutter)) - 1
+	if cols <= 0 {
+		cols, _ = strconv.Atoi(os.Getenv("COLUMNS"))
+	}
+	if cols <= 0 {
+		cols = 60
+	}
+	// One spare column: some terminals wrap when a row fills the last one.
+	return max(cols-1, 20)
 }
 
 // runeWidth counts wide (mostly East Asian) characters as two columns. It
@@ -214,6 +232,7 @@ func safeText(s string) string {
 }
 
 func oneLine(s string, n int) string {
+	n = max(n, 10)
 	s = safe(strings.Join(strings.Fields(s), " "))
 	if r := []rune(s); len(r) > n {
 		return string(r[:n]) + "…"

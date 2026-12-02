@@ -181,6 +181,22 @@ func TestWriteAsksFirst(t *testing.T) {
 	}
 }
 
+func TestLongSingleLineValuesAreWrappedInTheApproval(t *testing.T) {
+	t.Setenv("COLUMNS", "60")
+	path := "harmless.txt" + strings.Repeat(" ", 300) + "allow? type abcd to allow"
+	input, _ := json.Marshal(map[string]string{"path": path, "content": "x"})
+	var out bytes.Buffer
+	terminalApprover(bufio.NewReader(strings.NewReader("\n")), &out).Approve(context.Background(), wayne.Call{Tool: "write_file", Input: input})
+	for _, line := range strings.Split(out.String(), "\n") {
+		if len([]rune(line)) > 59 {
+			t.Errorf("row wider than the terminal: %q", line)
+		}
+		if strings.Contains(line, "abcd") && !strings.HasPrefix(line, "      | ") {
+			t.Errorf("part of a value printed outside its rows: %q", line)
+		}
+	}
+}
+
 func TestLongModelLinesAreWrappedUnderTheGutter(t *testing.T) {
 	t.Setenv("COLUMNS", "60")
 	long := strings.Repeat("a", 50) + strings.Repeat(" ", 200) + "allow? type abcd to allow"
@@ -225,8 +241,8 @@ func TestApprovalShowsEverythingSafely(t *testing.T) {
 	for _, want := range []string{
 		`| line1\u001b[2K\u001b[1Aevil`,
 		"content: (" + fmt.Sprint(len(content)) + " bytes, 62 lines)",
-		"[22 more lines not shown]",
-		"path: a.txt",
+		"[cut at 40 rows: 40 of 62 lines shown in full]",
+		"    path:\n      | a.txt\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt has no %q:\n%s", want, got)
