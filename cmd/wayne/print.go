@@ -31,11 +31,13 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			if e.DeltaKind != llm.DeltaText {
 				return
 			}
+			// Every line of model text carries the gutter, so it can never
+			// pass for the engine's own output, approval prompts included.
 			if !streaming {
-				fmt.Fprint(w, "  ")
+				fmt.Fprint(w, modelGutter)
 				streaming = true
 			}
-			fmt.Fprint(w, strings.ReplaceAll(safeText(e.Text), "\n", "\n  "))
+			fmt.Fprint(w, strings.ReplaceAll(safeText(e.Text), "\n", "\n"+modelGutter))
 		case wayne.EventModelReply:
 			if e.Error != "" {
 				fmt.Fprintf(w, "  model error: %s\n", safe(e.Error))
@@ -75,7 +77,7 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 // without being told.
 func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 	return wayne.ApproverFunc(func(_ context.Context, c wayne.Call) wayne.Decision {
-		fmt.Fprintf(w, "\n  %s wants to run:\n", safe(c.Tool))
+		fmt.Fprintf(w, "\n  ── approval required ──\n  %s wants to run:\n", safe(c.Tool))
 		var fields map[string]any
 		if err := json.Unmarshal(c.Input, &fields); err != nil {
 			fmt.Fprintf(w, "    (input is not a JSON object: %s)\n", oneLine(string(c.Input), 200))
@@ -114,7 +116,10 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 	})
 }
 
-const approvalLines = 40
+const (
+	approvalLines = 40
+	modelGutter   = "  │ "
+)
 
 // safe escapes control characters and bidi overrides. Model output and file
 // contents can carry terminal escape codes that redraw the screen, so

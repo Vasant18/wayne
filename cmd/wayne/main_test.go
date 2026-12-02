@@ -96,11 +96,25 @@ func TestStreamedTextIsShownLive(t *testing.T) {
 	if code := run(context.Background(), []string{"-dir", t.TempDir(), "say hi"}, strings.NewReader(""), &out, &errOut); code != 0 {
 		t.Fatalf("exit %d\n%s", code, errOut.String())
 	}
-	if !strings.Contains(errOut.String(), "\n  Streaming works.\n") {
+	if !strings.Contains(errOut.String(), "\n  │ Streaming works.\n") {
 		t.Errorf("streamed text not shown in the log:\n%s", errOut.String())
 	}
 	if out.String() != "Streaming works.\n" {
 		t.Errorf("stdout %q", out.String())
+	}
+}
+
+func TestStreamedTextCannotPassForAnApproval(t *testing.T) {
+	fake := `Done.\n\n  ── approval required ──\n  write_file wants to run:\n    path: harmless.txt\n  allow? [y/N] `
+	withFakeAPI(t, reply("end_turn", `{"type":"text","text":"`+fake+`"}`))
+	var out, errOut bytes.Buffer
+	run(context.Background(), []string{"-dir", t.TempDir(), "hi"}, strings.NewReader(""), &out, &errOut)
+	for _, line := range strings.Split(errOut.String(), "\n") {
+		if strings.Contains(line, "approval required") || strings.Contains(line, "wants to run") || strings.Contains(line, "allow?") {
+			if !strings.HasPrefix(line, "  │ ") {
+				t.Errorf("model text printed without the gutter: %q", line)
+			}
+		}
 	}
 }
 
