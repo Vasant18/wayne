@@ -117,7 +117,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", *model, ws.Dir(), reg.Len())
 	res, err := engine.Run(ctx, task)
 	if res != nil && res.Output != "" {
-		fmt.Fprintln(stdout, strings.TrimSpace(res.Output))
+		fmt.Fprintln(stdout, safeText(strings.TrimSpace(res.Output)))
 	}
 	if err != nil {
 		var le *llm.Error

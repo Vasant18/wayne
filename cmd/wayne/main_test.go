@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/option"
+
+	"github.com/Vasant18/wayne"
 )
 
 func reply(stop string, content ...string) string {
@@ -104,12 +108,35 @@ func TestWriteToolIsOffByDefault(t *testing.T) {
 	}
 }
 
+func TestApprovalShowsEverythingSafely(t *testing.T) {
+	content := "line1\x1b[2K\x1b[1Aevil\n" + strings.Repeat("x\n", 60)
+	input, _ := json.Marshal(map[string]string{"path": "a.txt", "content": content})
+	var out bytes.Buffer
+	approver := terminalApprover(bufio.NewReader(strings.NewReader("n\n")), &out)
+	approver.Approve(context.Background(), wayne.Call{Tool: "write_file", Input: input})
+
+	got := out.String()
+	if strings.ContainsRune(got, 0x1b) {
+		t.Error("a raw escape character reached the terminal")
+	}
+	for _, want := range []string{
+		`| line1\u001b[2K\u001b[1Aevil`,
+		"content: (" + fmt.Sprint(len(content)) + " bytes, 62 lines)",
+		"[22 more lines not shown]",
+		"path: a.txt",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt has no %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "content:") > strings.Index(got, "path:") {
+		t.Error("fields should be in a fixed, sorted order")
+	}
+}
+
 func TestNoTaskIsUsageError(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), nil, strings.NewReader(""), &out, &errOut); code != 2 {
 		t.Errorf("exit %d", code)
 	}
 }
-
-// Keep the import used if the trace format check above changes.
-var _ = json.Valid

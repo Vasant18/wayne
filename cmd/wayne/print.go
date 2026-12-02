@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Vasant18/wayne"
 )
@@ -20,7 +22,7 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			fmt.Fprintf(w, "· step %d: thinking\n", e.Step)
 		case wayne.EventModelReply:
 			if e.Error != "" {
-				fmt.Fprintf(w, "  model error: %s\n", e.Error)
+				fmt.Fprintf(w, "  model error: %s\n", safe(e.Error))
 				return
 			}
 			fmt.Fprintf(w, "  %s · %d in, %d cached, %d out · %s\n", e.StopReason,
@@ -31,7 +33,7 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 		case wayne.EventRetryTurn:
 			fmt.Fprintf(w, "  turn cut off, retrying with max_tokens %d\n", e.MaxTokens)
 		case wayne.EventToolStart:
-			fmt.Fprintf(w, "  → %s %s\n", e.Tool, oneLine(string(e.Input), 120))
+			fmt.Fprintf(w, "  → %s %s\n", safe(e.Tool), oneLine(string(e.Input), 120))
 		case wayne.EventToolEnd:
 			mark := "ok"
 			if e.IsError {
@@ -48,13 +50,39 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 }
 
 // terminalApprover asks on the terminal before each call that needs it.
+// Every input field is shown in full up to approvalLines lines, and
+// anything hidden is counted, so you never approve text you did not see
+// without being told.
 func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 	return wayne.ApproverFunc(func(_ context.Context, c wayne.Call) wayne.Decision {
-		fmt.Fprintf(w, "\n  %s wants to run:\n", c.Tool)
+		fmt.Fprintf(w, "\n  %s wants to run:\n", safe(c.Tool))
 		var fields map[string]any
-		if json.Unmarshal(c.Input, &fields) == nil {
-			for k, v := range fields {
-				fmt.Fprintf(w, "    %s: %s\n", k, oneLine(fmt.Sprint(v), 200))
+		if err := json.Unmarshal(c.Input, &fields); err != nil {
+			fmt.Fprintf(w, "    (input is not a JSON object: %s)\n", oneLine(string(c.Input), 200))
+		}
+		keys := make([]string, 0, len(fields))
+		for k := range fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v, ok := fields[k].(string)
+			if !ok {
+				raw, _ := json.Marshal(fields[k])
+				v = string(raw)
+			}
+			lines := strings.Split(v, "\n")
+			if len(lines) == 1 {
+				fmt.Fprintf(w, "    %s: %s\n", safe(k), safe(v))
+				continue
+			}
+			fmt.Fprintf(w, "    %s: (%d bytes, %d lines)\n", safe(k), len(v), len(lines))
+			for i, line := range lines {
+				if i == approvalLines {
+					fmt.Fprintf(w, "      [%d more lines not shown]\n", len(lines)-i)
+					break
+				}
+				fmt.Fprintf(w, "      | %s\n", safe(line))
 			}
 		}
 		fmt.Fprint(w, "  allow? [y/N] ")
@@ -66,10 +94,39 @@ func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 	})
 }
 
+const approvalLines = 40
+
+// safe escapes control characters and bidi overrides. Model output and file
+// contents can carry terminal escape codes that redraw the screen, so
+// nothing from them reaches the terminal raw.
+func safe(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\t':
+			b.WriteString("    ")
+		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+			fmt.Fprintf(&b, "\\u%04x", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// safeText is safe for multi-line output such as the final answer.
+func safeText(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = safe(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func oneLine(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > n {
-		return s[:n] + "…"
+	s = safe(strings.Join(strings.Fields(s), " "))
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
 	}
 	return s
 }
