@@ -33,6 +33,9 @@ type Config struct {
 	// NoCache turns off automatic prompt caching. An agent resends the whole
 	// transcript every turn, so caching is on by default.
 	NoCache bool
+	// NoEagerToolInput stops tool input from streaming while it is written.
+	// Turn it on behind a proxy or gateway that rejects the field.
+	NoEagerToolInput bool
 	// Options go straight to the SDK client: API key, base URL, retries,
 	// HTTP client.
 	Options []option.RequestOption
@@ -62,7 +65,7 @@ func (m *Model) Generate(ctx context.Context, req llm.Request) (llm.Response, er
 	if err != nil {
 		return llm.Response{}, classify(ctx, err)
 	}
-	return fromMessage(msg), nil
+	return fromMessage(msg, nil), nil
 }
 
 func (m *Model) params(req llm.Request) (sdk.MessageNewParams, error) {
@@ -153,7 +156,9 @@ func toBlocks(blocks []llm.Block) ([]sdk.ContentBlockParamUnion, error) {
 	return out, nil
 }
 
-func fromMessage(msg *sdk.Message) llm.Response {
+// fromMessage converts a finished turn. invalid maps content indexes of
+// tool calls whose streamed input was not valid JSON to that raw input.
+func fromMessage(msg *sdk.Message, invalid map[int]string) llm.Response {
 	resp := llm.Response{
 		Message:    llm.Message{Role: llm.RoleAssistant},
 		StopReason: llm.StopReason(msg.StopReason),
@@ -168,15 +173,19 @@ func fromMessage(msg *sdk.Message) llm.Response {
 	if resp.StopReason == llm.StopRefusal {
 		resp.RefusalCategory = string(msg.StopDetails.Category)
 	}
-	for _, c := range msg.Content {
+	for i, c := range msg.Content {
 		switch c.Type {
 		case "text":
 			resp.Message.Blocks = append(resp.Message.Blocks, llm.Text(c.Text))
 		case "tool_use":
-			resp.Message.Blocks = append(resp.Message.Blocks, llm.Block{
+			b := llm.Block{
 				Kind: llm.KindToolUse, ToolUseID: c.ID, ToolName: c.Name,
 				Input: append(json.RawMessage(nil), c.Input...),
-			})
+			}
+			if raw, ok := invalid[i]; ok {
+				b.Input, b.InvalidInput = json.RawMessage("{}"), raw
+			}
+			resp.Message.Blocks = append(resp.Message.Blocks, b)
 		case "thinking":
 			resp.Message.Blocks = append(resp.Message.Blocks, llm.Block{
 				Kind: llm.KindThinking, Text: c.Thinking, Signature: c.Signature,
