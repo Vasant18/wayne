@@ -2,6 +2,7 @@ package wayne
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -74,6 +75,12 @@ func (r *run) runOne(ctx context.Context, c llm.Block) llm.Block {
 func (r *run) execute(ctx context.Context, step int, c llm.Block) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("not run: %w", err)
+	}
+	if c.InvalidInput != "" {
+		// A tolerant parser could turn this into a smaller valid object; the
+		// tool would then run on input the model never meant. Send it back.
+		body, _ := json.Marshal(map[string]string{"INVALID_JSON": c.InvalidInput})
+		return "", errors.New(string(body))
 	}
 	t, ok := r.cfg.Tools.Get(c.ToolName)
 	if !ok {

@@ -29,6 +29,18 @@ type Config struct {
 
 	Budget Budget
 
+	// Stream asks the model for each turn as it is generated and passes the
+	// fragments to the Observer as EventDelta. It needs a Model that
+	// implements llm.Streamer; others are called normally.
+	Stream bool
+
+	// CompactAt starts a fresh context window once a turn's context passes
+	// this many tokens: the model summarizes the run so far and the next
+	// turn starts from that summary alone. Zero never compacts.
+	CompactAt int
+	// CompactPrompt replaces DefaultCompactPrompt.
+	CompactPrompt string
+
 	// ToolTimeout applies to tools that do not set their own.
 	ToolTimeout time.Duration
 	// MaxParallel bounds how many read-only tool calls run at once.
@@ -120,8 +132,10 @@ type Result struct {
 	Transcript []llm.Message
 	Steps      int
 	ToolCalls  int
-	Usage      llm.Usage
-	Duration   time.Duration
+	// Compactions counts how many times the context was summarized.
+	Compactions int
+	Usage       llm.Usage
+	Duration    time.Duration
 	// RefusalCategory is set when Status is StatusRefused.
 	RefusalCategory string
 }

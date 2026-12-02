@@ -19,6 +19,10 @@ const (
 	// EventRetryTurn means a turn was cut off at max_tokens and is being
 	// asked again with a bigger cap. The cut-off turn is not kept.
 	EventRetryTurn EventType = "retry_turn"
+	// EventDelta is a fragment of the turn being generated (Config.Stream).
+	EventDelta EventType = "delta"
+	// EventCompact means the transcript was replaced by a summary.
+	EventCompact   EventType = "compact"
 	EventApproval  EventType = "approval"
 	EventToolStart EventType = "tool_start"
 	EventToolEnd   EventType = "tool_end"
@@ -31,10 +35,12 @@ type Event struct {
 	Time time.Time `json:"time"`
 	Step int       `json:"step"`
 
-	MaxTokens  int            `json:"max_tokens,omitempty"`
-	StopReason llm.StopReason `json:"stop_reason,omitempty"`
-	Usage      *llm.Usage     `json:"usage,omitempty"`
-	Text       string         `json:"text,omitempty"`
+	MaxTokens     int            `json:"max_tokens,omitempty"`
+	DeltaKind     llm.DeltaKind  `json:"delta_kind,omitempty"`
+	ContextTokens int            `json:"context_tokens,omitempty"`
+	StopReason    llm.StopReason `json:"stop_reason,omitempty"`
+	Usage         *llm.Usage     `json:"usage,omitempty"`
+	Text          string         `json:"text,omitempty"`
 
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Tool      string          `json:"tool,omitempty"`
@@ -63,11 +69,15 @@ func Observers(obs ...Observer) Observer {
 }
 
 // JSONL writes each event as one JSON line: a trace you can grep, diff or
-// load into anything. Write errors are dropped so tracing can never break
-// a run.
+// load into anything. Deltas are left out, since model_reply carries the
+// full text. Write errors are dropped so tracing can never break a run.
 func JSONL(w io.Writer) Observer {
 	enc := json.NewEncoder(w)
-	return func(e Event) { _ = enc.Encode(e) }
+	return func(e Event) {
+		if e.Type != EventDelta {
+			_ = enc.Encode(e)
+		}
+	}
 }
 
 // emitter serializes events, because parallel tool calls produce them from

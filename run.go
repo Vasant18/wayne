@@ -25,6 +25,7 @@ func (e *Engine) RunMessages(ctx context.Context, history []llm.Message) (*Resul
 		em:        &emitter{obs: e.cfg.Observer},
 		maxTokens: e.cfg.MaxTokens,
 		start:     time.Now(),
+		task:      history[0].Text(),
 		res:       &Result{Transcript: append([]llm.Message(nil), history...)},
 	}
 	if d := e.cfg.Budget.MaxDuration; d > 0 {
@@ -53,6 +54,12 @@ type run struct {
 	maxTokens int
 	start     time.Time
 	res       *Result
+	// task is the first user message, restated after a compaction.
+	task string
+	// contextTokens is the size of the latest turn's context, as the
+	// provider counted it.
+	contextTokens int
+	compactOff    bool
 }
 
 // loop is the agent loop: model turn, tools, model turn, tools... It
@@ -67,7 +74,7 @@ func (r *run) loop(ctx context.Context) error {
 			return r.stop(StatusTokenBudget, nil)
 		}
 
-		resp, err := r.callModel(ctx)
+		resp, err := r.callModel(ctx, r.request())
 		if err != nil {
 			if ctx.Err() != nil {
 				return r.stopForContext(ctx)
@@ -119,21 +126,35 @@ func (r *run) loop(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return r.stopForContext(ctx)
 		}
+
+		if r.shouldCompact() {
+			if err := r.compact(ctx); err != nil {
+				if ctx.Err() != nil {
+					return r.stopForContext(ctx)
+				}
+				return r.stop(StatusFailed, err)
+			}
+		}
 	}
 }
 
-func (r *run) callModel(ctx context.Context) (llm.Response, error) {
-	r.res.Steps++
-	step := r.res.Steps
-	req := llm.Request{
+// request is the next turn: the whole transcript, same system prompt and
+// tools every time so the provider's prompt cache keeps matching.
+func (r *run) request() llm.Request {
+	return llm.Request{
 		System:    r.cfg.System,
 		Messages:  r.res.Transcript,
 		Tools:     r.cfg.Tools.Specs(),
 		MaxTokens: r.maxTokens,
 	}
-	r.em.emit(Event{Type: EventModelCall, Step: step, MaxTokens: r.maxTokens})
+}
+
+func (r *run) callModel(ctx context.Context, req llm.Request) (llm.Response, error) {
+	r.res.Steps++
+	step := r.res.Steps
+	r.em.emit(Event{Type: EventModelCall, Step: step, MaxTokens: req.MaxTokens})
 	start := time.Now()
-	resp, err := r.cfg.Model.Generate(ctx, req)
+	resp, err := r.generate(ctx, step, req)
 	ev := Event{Type: EventModelReply, Step: step, DurationMS: time.Since(start).Milliseconds()}
 	if err != nil {
 		ev.Error = err.Error()
@@ -141,9 +162,20 @@ func (r *run) callModel(ctx context.Context) (llm.Response, error) {
 		return resp, err
 	}
 	r.res.Usage = r.res.Usage.Add(resp.Usage)
-	ev.StopReason, ev.Usage, ev.Text = resp.StopReason, &resp.Usage, resp.Message.Text()
+	u := resp.Usage
+	r.contextTokens = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens + u.OutputTokens
+	ev.StopReason, ev.Usage, ev.Text, ev.ContextTokens = resp.StopReason, &resp.Usage, resp.Message.Text(), r.contextTokens
 	r.em.emit(ev)
 	return resp, nil
+}
+
+func (r *run) generate(ctx context.Context, step int, req llm.Request) (llm.Response, error) {
+	if s, ok := r.cfg.Model.(llm.Streamer); ok && r.cfg.Stream {
+		return s.Stream(ctx, req, func(d llm.Delta) {
+			r.em.emit(Event{Type: EventDelta, Step: step, DeltaKind: d.Kind, Text: d.Text, Tool: d.ToolName})
+		})
+	}
+	return r.cfg.Model.Generate(ctx, req)
 }
 
 func (r *run) appendMessage(m llm.Message) {
