@@ -31,6 +31,14 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 			streaming = false
 		}
 		switch e.Type {
+		case wayne.EventRunStart:
+			if e.Resumed {
+				fmt.Fprintf(w, "· resuming %s after step %d\n", e.RunID, e.Step)
+			} else {
+				fmt.Fprintf(w, "· %s\n", e.RunID)
+			}
+		case wayne.EventRecovered:
+			fmt.Fprintf(w, "  ↻ %s %s: %s\n", oneLine(e.Tool, 40), e.ToolUseID, e.Text)
 		case wayne.EventModelCall:
 			fmt.Fprintf(w, "· step %d: thinking\n", e.Step)
 		case wayne.EventDelta:

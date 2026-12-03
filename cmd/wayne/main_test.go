@@ -253,6 +253,50 @@ func TestApprovalShowsEverythingSafely(t *testing.T) {
 	}
 }
 
+func TestJournalThenResume(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ship on friday\n"), 0o644)
+	wal := filepath.Join(t.TempDir(), "run.wal")
+
+	// The API dies after the first turn: the run fails, but its tool round
+	// is in the journal.
+	withFakeAPI(t, reply("tool_use", `{"type":"tool_use","id":"t1","name":"read_file","input":{"path":"notes.txt"}}`))
+	var out, errOut bytes.Buffer
+	if code := run(context.Background(), []string{"-dir", dir, "-journal", wal, "when do we ship?"}, strings.NewReader(""), &out, &errOut); code != 1 {
+		t.Fatalf("exit %d, want 1\n%s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "continue it with: wayne -resume "+wal) {
+		t.Errorf("no resume hint:\n%s", errOut.String())
+	}
+
+	withFakeAPI(t, reply("end_turn", `{"type":"text","text":"Friday."}`))
+	out.Reset()
+	errOut.Reset()
+	if code := run(context.Background(), []string{"-dir", dir, "-resume", wal}, strings.NewReader(""), &out, &errOut); code != 0 {
+		t.Fatalf("resume exit %d\n%s", code, errOut.String())
+	}
+	if out.String() != "Friday.\n" || !strings.Contains(errOut.String(), "· resuming run_") {
+		t.Errorf("stdout %q\n%s", out.String(), errOut.String())
+	}
+
+	// The journal now holds a finished run: it cannot start a new one.
+	errOut.Reset()
+	if code := run(context.Background(), []string{"-dir", dir, "-journal", wal, "another task"}, strings.NewReader(""), &out, &errOut); code != 2 ||
+		!strings.Contains(errOut.String(), "already holds run") {
+		t.Errorf("exit %d\n%s", code, errOut.String())
+	}
+}
+
+func TestResumeTakesNoTask(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run(context.Background(), []string{"-resume", "x.wal", "a task"}, strings.NewReader(""), &out, &errOut); code != 2 {
+		t.Errorf("exit %d", code)
+	}
+	if code := run(context.Background(), []string{"-resume", "x.wal", "-journal", "y.wal"}, strings.NewReader(""), &out, &errOut); code != 2 {
+		t.Errorf("exit %d", code)
+	}
+}
+
 func TestNoTaskIsUsageError(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), nil, strings.NewReader(""), &out, &errOut); code != 2 {

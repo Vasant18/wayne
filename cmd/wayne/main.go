@@ -2,6 +2,8 @@
 //
 //	wayne -dir ~/code/project "explain how requests are routed"
 //	wayne -write "add a README section on configuration"
+//	wayne -journal run.wal -write "rename the config package"
+//	wayne -resume run.wal -write
 //
 // The agent can list, read and search files under -dir. With -write it can
 // also write files there, after you approve each write.
@@ -22,6 +24,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 
 	"github.com/Vasant18/wayne"
+	"github.com/Vasant18/wayne/journal"
 	"github.com/Vasant18/wayne/llm"
 	"github.com/Vasant18/wayne/llm/anthropic"
 	"github.com/Vasant18/wayne/tool"
@@ -57,15 +60,18 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	verbose := fl.Bool("v", false, "print tool output too")
 	stream := fl.Bool("stream", true, "print the model's text as it is written")
 	compactAt := fl.Int("compact-at", 200_000, "summarize and start a fresh context past this many tokens, 0 never")
+	journalPath := fl.String("journal", "", "record the run in this file so it can be resumed")
+	resumePath := fl.String("resume", "", "resume the run recorded in this file (use the same -dir and -write)")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
+		fmt.Fprintln(stderr, "       wayne -resume run.wal [flags]")
 		fl.PrintDefaults()
 	}
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
 	task := strings.TrimSpace(strings.Join(fl.Args(), " "))
-	if task == "" {
+	if (task == "") == (*resumePath == "") || (*journalPath != "" && *resumePath != "") {
 		fl.Usage()
 		return 2
 	}
@@ -126,9 +132,40 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 
 	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", *model, ws.Dir(), reg.Len())
-	res, err := engine.Run(ctx, task)
-	if res != nil && res.Output != "" {
+	var res *wayne.Result
+	switch {
+	case *resumePath != "":
+		j, jerr := journal.Open(*resumePath)
+		if jerr != nil {
+			fmt.Fprintln(stderr, "wayne:", jerr)
+			return 1
+		}
+		defer j.Close()
+		res, err = engine.Resume(ctx, j)
+	case *journalPath != "":
+		j, jerr := journal.Open(*journalPath)
+		if jerr != nil {
+			fmt.Fprintln(stderr, "wayne:", jerr)
+			return 1
+		}
+		defer j.Close()
+		if recs, _ := j.Records(); len(recs) > 0 {
+			fmt.Fprintf(stderr, "wayne: %s already holds run %s; continue it with -resume\n", *journalPath, recs[0].RunID)
+			return 2
+		}
+		res, err = engine.Run(ctx, task, wayne.WithJournal(j))
+	default:
+		res, err = engine.Run(ctx, task)
+	}
+	if res == nil {
+		fmt.Fprintln(stderr, "wayne:", err)
+		return 1
+	}
+	if res.Output != "" {
 		fmt.Fprintln(stdout, safeText(strings.TrimSpace(res.Output)))
+	}
+	if err != nil && res.Status != wayne.StatusCanceled && *journalPath+*resumePath != "" {
+		fmt.Fprintf(stderr, "wayne: the run is journaled; continue it with: wayne -resume %s\n", *journalPath+*resumePath)
 	}
 	if err != nil {
 		var le *llm.Error
