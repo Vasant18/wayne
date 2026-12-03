@@ -25,6 +25,11 @@ type Info struct {
 	ReadOnly bool
 	// NeedsApproval tools go through the engine's Approver first.
 	NeedsApproval bool
+	// Idempotent tools can safely run twice with the same input: writing
+	// a whole file, or a call that passes CallKey to an API that dedupes
+	// on it. After a crash the engine re-runs an interrupted idempotent
+	// call; any other call with side effects is reported as interrupted.
+	Idempotent bool
 	// Timeout overrides the engine's default per-call timeout.
 	Timeout time.Duration
 }
@@ -58,6 +63,25 @@ func NeedsApproval() Option { return func(i *Info) { i.NeedsApproval = true } }
 
 // Timeout sets a per-call timeout for this tool.
 func Timeout(d time.Duration) Option { return func(i *Info) { i.Timeout = d } }
+
+// Idempotent marks a tool as safe to repeat with the same input.
+func Idempotent() Option { return func(i *Info) { i.Idempotent = true } }
+
+type callKey struct{}
+
+// WithCallKey attaches the idempotency key of one tool call to ctx.
+func WithCallKey(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, callKey{}, key)
+}
+
+// CallKey is the idempotency key of the current call: the same on every
+// attempt of one call, different for every other call. A tool that talks to
+// an API with idempotency keys (payments, email, tickets) should send it, so
+// a retry after a crash cannot do the thing twice.
+func CallKey(ctx context.Context) string {
+	key, _ := ctx.Value(callKey{}).(string)
+	return key
+}
 
 var validName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 

@@ -282,7 +282,7 @@ func (w *Workspace) writeFile() tool.Tool {
 			return "", relErr(err)
 		}
 		return fmt.Sprintf("wrote %d bytes to %s", len(in.Content), p), nil
-	}, tool.NeedsApproval())
+	}, tool.NeedsApproval(), tool.Idempotent()) // the whole file is replaced, so writing twice ends the same
 }
 
 // atomicWrite writes to a temp file, then renames it over p: a crash or a
