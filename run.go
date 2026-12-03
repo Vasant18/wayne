@@ -4,39 +4,133 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/Vasant18/wayne/llm"
 )
 
-// Run starts a new conversation with task as the first user message.
-func (e *Engine) Run(ctx context.Context, task string) (*Result, error) {
-	return e.RunMessages(ctx, []llm.Message{llm.UserText(task)})
+// RunOption changes one run.
+type RunOption func(*runOptions)
+
+type runOptions struct {
+	journal Journal
 }
 
-// RunMessages continues a conversation. history must end with a user
-// message: a new task, or the tool results of an earlier run.
-func (e *Engine) RunMessages(ctx context.Context, history []llm.Message) (*Result, error) {
+// WithJournal records the run in j, so Resume can continue it after a
+// crash or a cancel.
+func WithJournal(j Journal) RunOption { return func(o *runOptions) { o.journal = j } }
+
+// Run starts a new conversation with task as the first user message.
+func (e *Engine) Run(ctx context.Context, task string, opts ...RunOption) (*Result, error) {
+	return e.RunMessages(ctx, []llm.Message{llm.UserText(task)}, opts...)
+}
+
+// RunMessages starts a run from an existing conversation. history must end
+// with a user message: a new task, or the tool results of an earlier run.
+func (e *Engine) RunMessages(ctx context.Context, history []llm.Message, opts ...RunOption) (*Result, error) {
 	if len(history) == 0 || history[len(history)-1].Role != llm.RoleUser {
 		return nil, errors.New("wayne: history must end with a user message")
 	}
-	r := &run{
+	r := e.newRun(opts)
+	r.runID, r.task = newRunID(), history[0].Text()
+	r.res.Transcript = append([]llm.Message(nil), history...)
+	if err := r.record(Record{Type: RecordStart, RunID: r.runID, Task: r.task, Messages: history}); err != nil {
+		return nil, err
+	}
+	return r.drive(ctx, nil)
+}
+
+// Resume continues the run recorded in j from its last durable step. A run
+// that already ended is returned as it ended, without calling the model.
+// Steps and tokens count across the whole run; Budget.MaxDuration applies
+// to this call only.
+func (e *Engine) Resume(ctx context.Context, j Journal) (*Result, error) {
+	recs, err := j.Records()
+	if err != nil {
+		return nil, fmt.Errorf("wayne: read journal: %w", err)
+	}
+	s, err := replay(recs)
+	if err != nil {
+		return nil, err
+	}
+	r := e.newRun([]RunOption{WithJournal(j)})
+	r.runID, r.task = s.runID, s.task
+	r.res.Transcript = s.transcript
+	r.res.Steps, r.res.ToolCalls, r.res.Compactions, r.res.Usage = s.steps, s.toolCalls, s.compactions, s.usage
+	r.contextTokens, r.compactOff = s.contextTokens, s.compactOff
+	if s.maxTokens > 0 {
+		r.maxTokens = s.maxTokens
+	}
+	if s.end != nil {
+		r.res.RunID = r.runID
+		r.res.Status, r.res.Output, r.res.RefusalCategory = s.end.Status, s.end.Output, s.end.RefusalCategory
+		return r.res, nil
+	}
+	return r.drive(ctx, s)
+}
+
+func (e *Engine) newRun(opts []RunOption) *run {
+	var o runOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return &run{
 		Engine:    e,
 		em:        &emitter{obs: e.cfg.Observer},
+		journal:   o.journal,
 		maxTokens: e.cfg.MaxTokens,
 		start:     time.Now(),
-		task:      history[0].Text(),
-		res:       &Result{Transcript: append([]llm.Message(nil), history...)},
+		res:       &Result{},
 	}
-	if d := e.cfg.Budget.MaxDuration; d > 0 {
+}
+
+var errTimeBudget = errors.New("wayne: run time budget reached")
+
+// run is the state of one Run or Resume call.
+type run struct {
+	*Engine
+	em        *emitter
+	journal   Journal
+	jmu       sync.Mutex // tool calls journal from several goroutines
+	jerr      error      // first failed append; the run stops on it
+	runID     string
+	task      string // the first user message, restated after a compaction
+	maxTokens int
+	start     time.Time
+	res       *Result
+	// contextTokens is the size of the latest turn's context, as the
+	// provider counted it.
+	contextTokens int
+	compactOff    bool
+}
+
+func (r *run) drive(ctx context.Context, resumed *replayed) (*Result, error) {
+	r.res.RunID = r.runID
+	if d := r.cfg.Budget.MaxDuration; d > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeoutCause(ctx, d, errTimeBudget)
 		defer cancel()
 	}
-	r.em.emit(Event{Type: EventRunStart, Text: history[len(history)-1].Text()})
-	err := r.loop(ctx)
+	r.em.emit(Event{Type: EventRunStart, RunID: r.runID, Step: r.res.Steps, Text: r.task, Resumed: resumed != nil})
+
+	err := r.recover(ctx, resumed)
+	if err == nil && r.res.Status == "" {
+		err = r.loop(ctx)
+	}
 	r.res.Duration = time.Since(r.start)
-	end := Event{Type: EventRunEnd, Step: r.res.Steps, Status: r.res.Status, Usage: &r.res.Usage,
+
+	// Canceled, failed and time-limited runs get no end record: they did
+	// not finish, and Resume can pick them up later.
+	if ended(r.res.Status) {
+		rec := Record{Type: RecordEnd, Status: r.res.Status, Output: r.res.Output, RefusalCategory: r.res.RefusalCategory}
+		if jerr := r.record(rec); jerr != nil && err == nil {
+			// Not durably finished: report it as failed, and a resume will
+			// find the final answer and close the run properly.
+			err = r.stop(StatusFailed, jerr)
+		}
+	}
+	end := Event{Type: EventRunEnd, RunID: r.runID, Step: r.res.Steps, Status: r.res.Status, Usage: &r.res.Usage,
 		DurationMS: r.res.Duration.Milliseconds()}
 	if err != nil {
 		end.Error = err.Error()
@@ -45,21 +139,37 @@ func (e *Engine) RunMessages(ctx context.Context, history []llm.Message) (*Resul
 	return r.res, err
 }
 
-var errTimeBudget = errors.New("wayne: run time budget reached")
+func ended(s Status) bool {
+	switch s {
+	case StatusDone, StatusRefused, StatusTruncated, StatusContextFull, StatusStepBudget, StatusTokenBudget:
+		return true
+	}
+	return false
+}
 
-// run is the state of one Run call.
-type run struct {
-	*Engine
-	em        *emitter
-	maxTokens int
-	start     time.Time
-	res       *Result
-	// task is the first user message, restated after a compaction.
-	task string
-	// contextTokens is the size of the latest turn's context, as the
-	// provider counted it.
-	contextTokens int
-	compactOff    bool
+// recover finishes whatever the journal shows in flight when the run
+// stopped: a tool round without its results, or a final answer without its
+// end record.
+func (r *run) recover(ctx context.Context, s *replayed) error {
+	if s == nil {
+		return nil
+	}
+	if calls := s.pendingCalls(); len(calls) > 0 {
+		results := r.recoverTools(ctx, calls, s)
+		if err := r.appendResults(results); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return r.stopForContext(ctx)
+		}
+		return nil
+	}
+	last := r.res.Transcript[len(r.res.Transcript)-1]
+	if last.Role == llm.RoleAssistant && s.lastStop != llm.StopPauseTurn {
+		r.res.Output = last.Text()
+		return r.stop(StatusDone, nil)
+	}
+	return nil
 }
 
 // loop is the agent loop: model turn, tools, model turn, tools... It
@@ -89,40 +199,52 @@ func (r *run) loop(ctx context.Context) error {
 			// with more room; history stays as it was.
 			if r.maxTokens < r.cfg.MaxTokensCeiling {
 				r.maxTokens = min(2*r.maxTokens, r.cfg.MaxTokensCeiling)
+				if err := r.recordTurn(resp, false); err != nil {
+					return r.stop(StatusFailed, err)
+				}
 				r.em.emit(Event{Type: EventRetryTurn, Step: r.res.Steps, MaxTokens: r.maxTokens})
 				continue
 			}
 			r.res.Output = resp.Message.Text()
-			return r.stop(StatusTruncated, nil)
+			return r.stop(StatusTruncated, r.recordTurn(resp, false))
 
 		case llm.StopRefusal:
 			// A refusal can stop mid-tool_use, so its tools never run.
 			r.res.Output = resp.Message.Text()
 			r.res.RefusalCategory = resp.RefusalCategory
-			return r.stop(StatusRefused, nil)
+			return r.stop(StatusRefused, r.recordTurn(resp, false))
 
 		case llm.StopContextWindow:
-			return r.stop(StatusContextFull, nil)
+			return r.stop(StatusContextFull, r.recordTurn(resp, false))
 
 		case llm.StopPauseTurn:
 			// The provider paused its own server-side loop. Sending the
 			// paused turn back as-is tells it to carry on.
 			r.appendMessage(resp.Message)
+			if err := r.recordTurn(resp, true); err != nil {
+				return r.stop(StatusFailed, err)
+			}
 			continue
 		}
 
+		// The turn is journaled before any of its tools run. Otherwise a
+		// crash mid-tool would leave a side effect the journal knows
+		// nothing about, and the resumed model might ask for it again.
 		r.appendMessage(resp.Message)
+		if err := r.recordTurn(resp, true); err != nil {
+			return r.stop(StatusFailed, err)
+		}
 		r.res.Output = resp.Message.Text()
 		calls := resp.Message.ToolCalls()
 		if len(calls) == 0 {
 			return r.stop(StatusDone, nil)
 		}
 
-		results := r.runTools(ctx, calls)
-		r.res.ToolCalls += len(calls)
 		// Always append the results, even after a cancel, so every
 		// tool_use in the transcript has its tool_result.
-		r.appendMessage(llm.Message{Role: llm.RoleUser, Blocks: results})
+		if err := r.appendResults(r.runTools(ctx, calls)); err != nil {
+			return err
+		}
 		if ctx.Err() != nil {
 			return r.stopForContext(ctx)
 		}
@@ -136,6 +258,19 @@ func (r *run) loop(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+func (r *run) appendResults(results []llm.Block) error {
+	msg := llm.Message{Role: llm.RoleUser, Blocks: results}
+	r.appendMessage(msg)
+	r.res.ToolCalls += len(results)
+	if err := r.firstJournalError(); err != nil {
+		return r.stop(StatusFailed, err)
+	}
+	if err := r.record(Record{Type: RecordResults, Message: &msg}); err != nil {
+		return r.stop(StatusFailed, err)
+	}
+	return nil
 }
 
 // request is the next turn: the whole transcript, same system prompt and
@@ -185,9 +320,49 @@ func (r *run) appendMessage(m llm.Message) {
 	r.res.Transcript = append(r.res.Transcript, m)
 }
 
+// recordTurn journals a finished model call. appended says whether its
+// message joined the transcript.
+func (r *run) recordTurn(resp llm.Response, appended bool) error {
+	rec := Record{Type: RecordTurn, Usage: &resp.Usage, StopReason: resp.StopReason, NextMaxTokens: r.maxTokens}
+	if appended {
+		msg := resp.Message
+		if msg.Role == "" {
+			msg.Role = llm.RoleAssistant
+		}
+		rec.Message = &msg
+	}
+	return r.record(rec)
+}
+
+// record appends to the journal, if there is one. It is safe to call from
+// parallel tool calls.
+func (r *run) record(rec Record) error {
+	if r.journal == nil {
+		return nil
+	}
+	rec.Time = time.Now()
+	r.jmu.Lock()
+	defer r.jmu.Unlock()
+	if r.jerr != nil {
+		return r.jerr
+	}
+	if err := r.journal.Append(rec); err != nil {
+		r.jerr = fmt.Errorf("wayne: journal: %w", err)
+		return r.jerr
+	}
+	return nil
+}
+
+func (r *run) firstJournalError() error {
+	r.jmu.Lock()
+	defer r.jmu.Unlock()
+	return r.jerr
+}
+
 func (r *run) stop(s Status, err error) error {
 	r.res.Status = s
 	if err != nil {
+		r.res.Status = StatusFailed
 		return fmt.Errorf("wayne: step %d: %w", r.res.Steps, err)
 	}
 	return nil

@@ -124,6 +124,8 @@ const (
 // Result is what a run produced. Run always returns one, even on error, so
 // the caller can inspect or resume the transcript.
 type Result struct {
+	// RunID names the run in its journal and in tool idempotency keys.
+	RunID  string
 	Status Status
 	// Output is the text of the model's last turn.
 	Output string

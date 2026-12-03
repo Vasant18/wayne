@@ -67,6 +67,9 @@ func (r *run) compact(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := r.recordTurn(resp, false); err != nil {
+		return err
+	}
 	summary := extractSummary(resp.Message.Text())
 	if summary == "" || resp.StopReason == llm.StopRefusal {
 		// Carry on uncompacted rather than fail the run, and do not try
@@ -74,10 +77,14 @@ func (r *run) compact(ctx context.Context) error {
 		r.compactOff = true
 		r.em.emit(Event{Type: EventCompact, Step: r.res.Steps, ContextTokens: before,
 			Error: fmt.Sprintf("no summary (stop reason %s); compaction turned off for this run", resp.StopReason)})
-		return nil
+		return r.record(Record{Type: RecordCompact, CompactOff: true})
 	}
 
-	r.res.Transcript = []llm.Message{llm.UserText(fmt.Sprintf(resumeTemplate, r.task, summary))}
+	transcript := []llm.Message{llm.UserText(fmt.Sprintf(resumeTemplate, r.task, summary))}
+	if err := r.record(Record{Type: RecordCompact, Messages: transcript}); err != nil {
+		return err
+	}
+	r.res.Transcript = transcript
 	r.res.Compactions++
 	r.contextTokens = 0
 	r.em.emit(Event{Type: EventCompact, Step: r.res.Steps, ContextTokens: before, Text: summary})

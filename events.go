@@ -13,7 +13,10 @@ import (
 type EventType string
 
 const (
-	EventRunStart   EventType = "run_start"
+	EventRunStart EventType = "run_start"
+	// EventRecovered reports what Resume did with a tool call that was in
+	// flight when the run stopped: reused, re-run or reported interrupted.
+	EventRecovered  EventType = "recovered"
 	EventModelCall  EventType = "model_call"
 	EventModelReply EventType = "model_reply"
 	// EventRetryTurn means a turn was cut off at max_tokens and is being
@@ -34,6 +37,9 @@ type Event struct {
 	Type EventType `json:"type"`
 	Time time.Time `json:"time"`
 	Step int       `json:"step"`
+
+	RunID   string `json:"run_id,omitempty"`
+	Resumed bool   `json:"resumed,omitempty"`
 
 	MaxTokens     int            `json:"max_tokens,omitempty"`
 	DeltaKind     llm.DeltaKind  `json:"delta_kind,omitempty"`
