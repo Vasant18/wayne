@@ -160,6 +160,11 @@ func TestSubAgentsCannotNestForever(t *testing.T) {
 	if err := reg.Register(SubAgent("self", "recurses", self)); err != nil {
 		t.Fatal(err)
 	}
+	if reg.Len() == 1 {
+		if t2, _ := reg.Get("self"); t2.Info().ReadOnly {
+			t.Error("an agent that reaches itself must not be read-only")
+		}
+	}
 	res, err := self.Run(context.Background(), "go")
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +189,20 @@ func TestReadOnlyChildrenRunInParallel(t *testing.T) {
 	}
 	if SubAgent("w", "writes", engine(t, Config{Tools: registry(t, launch), Model: scripted.New()})).Info().ReadOnly {
 		t.Error("a child with a side-effect tool must not be read-only")
+	}
+	// Decided when asked, not when built: a tool added later counts.
+	reg := registry(t, shout)
+	late := SubAgent("late", "reads, then writes", engine(t, Config{Tools: reg, Model: scripted.New()}))
+	if !late.Info().ReadOnly {
+		t.Error("read-only tools only: should be read-only")
+	}
+	reg.Register(launch)
+	if late.Info().ReadOnly {
+		t.Error("still read-only after a side-effect tool was added")
+	}
+	asks := tool.New("asks", "read-only but asks", func(context.Context, none) (string, error) { return "", nil }, tool.ReadOnly(), tool.NeedsApproval())
+	if SubAgent("q", "asks", engine(t, Config{Tools: registry(t, asks), Model: scripted.New()})).Info().ReadOnly {
+		t.Error("a child whose tool needs approval must not run in parallel")
 	}
 	parent := engine(t, Config{Tools: registry(t, a, b), Model: scripted.New(
 		scripted.Call(scripted.Use("p1", "a", map[string]string{"task": "x"}), scripted.Use("p2", "b", map[string]string{"task": "y"})),

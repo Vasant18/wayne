@@ -81,7 +81,7 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | An agent can reach itself as a sub-agent | Nesting stops at `MaxAgentDepth` (3) with an error result | `TestSubAgentsCannotNestForever` |
 | A sub-agent runs out of steps, tokens or time | The parent gets an error result with the child's status and last output, and decides what to do | `TestSubAgentTokensCountAgainstTheParent` |
 | What did the sub-agent actually do? | Its events reach the parent's observer and the trace, tagged `"agent": "researcher/fetcher"`; the CLI shows them indented | `TestSubAgentEventsReachTheParent`, `TestExploreSubAgent` |
-| Several independent investigations | A child whose tools are all read-only is read-only itself: it runs in parallel with the others, and a crashed run may run it again | `TestReadOnlyChildrenRunInParallel` |
+| Several independent investigations | A child whose tools are all read-only and need no approval is read-only itself: it runs in parallel with the others, and a crashed run may run it again. This is checked each time, against the tools the child has then; a child that can reach itself is not read-only | `TestReadOnlyChildrenRunInParallel`, `TestSubAgentsCannotNestForever` |
 
 ## Design decisions
 

@@ -39,27 +39,53 @@ type subAgentInput struct {
 //   - its time is the parent's tool timeout for this call: the child's
 //     Budget.MaxDuration, or 10 minutes
 //
-// A child whose tools are all read-only is itself read-only, so several
-// can run at once and a crashed run may run them again. That is decided
-// now, from the tools child has at this point. opts are applied last.
+// A child whose tools are all read-only, and need no approval, is
+// read-only itself, so several can run at once and a crashed run may run
+// them again. That is worked out each time the engine asks, from the
+// tools the child has then. opts are applied on top: tool.ReadOnly()
+// there marks the sub-agent read-only whatever its tools.
 func SubAgent(name, description string, child *Engine, opts ...tool.Option) tool.Tool {
-	readOnly := true
-	for _, spec := range child.cfg.Tools.Specs() {
-		if t, _ := child.cfg.Tools.Get(spec.Name); !t.Info().ReadOnly {
-			readOnly = false
-		}
-	}
 	timeout := child.cfg.Budget.MaxDuration
 	if timeout <= 0 {
 		timeout = defaultSubAgentTimeout
 	}
-	base := []tool.Option{tool.Timeout(timeout)}
-	if readOnly {
-		base = append(base, tool.ReadOnly())
-	}
-	return tool.New(name, description, func(ctx context.Context, in subAgentInput) (string, error) {
+	t := tool.New(name, description, func(ctx context.Context, in subAgentInput) (string, error) {
 		return runChild(ctx, name, child, in.Task)
-	}, append(base, opts...)...)
+	}, append([]tool.Option{tool.Timeout(timeout)}, opts...)...)
+	return &subAgentTool{Tool: t, child: child}
+}
+
+type subAgentTool struct {
+	tool.Tool
+	child *Engine
+}
+
+func (s *subAgentTool) Info() tool.Info {
+	info := s.Tool.Info()
+	info.ReadOnly = info.ReadOnly || s.childReadOnly(map[*Engine]bool{})
+	return info
+}
+
+// childReadOnly checks the child's current tools. A child that can reach
+// itself is not read-only: the answer would depend on itself.
+func (s *subAgentTool) childReadOnly(visiting map[*Engine]bool) bool {
+	if visiting[s.child] {
+		return false
+	}
+	visiting[s.child] = true
+	defer delete(visiting, s.child)
+	for _, t := range s.child.cfg.Tools.Tools() {
+		if sub, ok := t.(*subAgentTool); ok {
+			if base := sub.Tool.Info(); base.NeedsApproval || !(base.ReadOnly || sub.childReadOnly(visiting)) {
+				return false
+			}
+			continue
+		}
+		if info := t.Info(); !info.ReadOnly || info.NeedsApproval {
+			return false
+		}
+	}
+	return true
 }
 
 // childLink is what a sub-agent run inherits from the run that called it.

@@ -54,5 +54,8 @@ func (r *Registry) Specs() []llm.ToolSpec {
 	return specs
 }
 
+// Tools returns the registered tools, in registration order.
+func (r *Registry) Tools() []Tool { return append([]Tool(nil), r.order...) }
+
 // Len is the number of registered tools.
 func (r *Registry) Len() int { return len(r.order) }
