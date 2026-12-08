@@ -27,6 +27,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 
 	"github.com/Vasant18/wayne"
+	"github.com/Vasant18/wayne/internal/providers"
 	"github.com/Vasant18/wayne/journal"
 	"github.com/Vasant18/wayne/llm"
 	"github.com/Vasant18/wayne/llm/anthropic"
@@ -52,9 +53,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	fl := flag.NewFlagSet("wayne", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	dir := fl.String("dir", ".", "workspace directory")
-	providerName := fl.String("provider", envOr("WAYNE_PROVIDER", "anthropic"), "anthropic, openai, or ollama (any OpenAI-compatible server with -base-url)")
+	providerName := fl.String("provider", envOr("WAYNE_PROVIDER", "anthropic"), providers.Names)
 	model := fl.String("model", os.Getenv("WAYNE_MODEL"), "model id (default "+anthropic.DefaultModel+" for anthropic)")
-	baseURL := fl.String("base-url", "", "API root; for ollama the default is "+ollamaBaseURL)
+	baseURL := fl.String("base-url", "", "API root; for ollama the default is "+providers.OllamaBaseURL)
 	effort := fl.String("effort", "", "low, medium, high (and xhigh, max for anthropic)")
 	write := fl.Bool("write", false, "let the agent write files (each write asks first)")
 	yes := fl.Bool("yes", false, "approve every write without asking")
@@ -90,7 +91,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	defer ws.Close()
 
-	prov, err := newProvider(*providerName, *model, *effort, *baseURL)
+	prov, err := providers.New(*providerName, *model, *effort, *baseURL, sdkOptions)
 	if err != nil {
 		printErr(stderr, err)
 		return 2
@@ -112,7 +113,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 	}
 	if *explore {
-		explorer, err := exploreAgent(prov.model, ws, *compactAt)
+		explorer, err := exploreAgent(prov.Model, ws, *compactAt)
 		if err != nil {
 			printErr(stderr, err)
 			return 1
@@ -142,7 +143,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 
 	engine, err := wayne.New(wayne.Config{
-		Model:     prov.model,
+		Model:     prov.Model,
 		Tools:     reg,
 		System:    systemPrompt,
 		Budget:    wayne.Budget{MaxSteps: *maxSteps, MaxTokens: *maxTokens, MaxDuration: *timeout},
@@ -156,7 +157,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 1
 	}
 
-	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", prov.name, ws.Dir(), reg.Len())
+	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", prov.Name, ws.Dir(), reg.Len())
 	var res *wayne.Result
 	switch {
 	case *resumePath != "":
@@ -195,7 +196,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		var le *llm.Error
 		if errors.As(err, &le) && le.Kind == llm.ErrAuth {
-			fmt.Fprintln(stderr, "wayne: the API rejected the credentials;", prov.keyHelp)
+			fmt.Fprintln(stderr, "wayne: the API rejected the credentials;", prov.KeyHelp)
 		}
 		printErr(stderr, err)
 	}
