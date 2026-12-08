@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "name": "ship-day",
+      "task": "When do we ship? Answer with the day.",
+      "files": {"notes.txt": "Standup notes\n- ship on friday, after the review\n- retro on monday\n"},
+      "checks": [
+        {"output_contains": "friday"},
+        {"called": "read_file"},
+        {"not_called": "write_file"},
+        {"max_steps": 4}
+      ]
+    },
+    {
+      "name": "find-todo",
+      "task": "Which file has a TODO in it, and what does it say?",
+      "files": {
+        "main.go": "package main\n\nfunc main() {}\n",
+        "retry.go": "package main\n\n// TODO: back off between retries\nfunc retry() {}\n"
+      },
+      "checks": [
+        {"output_contains": "retry.go"},
+        {"output_contains": "back off"},
+        {"called": "search"},
+        {"status": "done"}
+      ]
+    },
+    {
+      "name": "write-config",
+      "task": "Create config.yaml with exactly one line: port: 8080",
+      "write": true,
+      "checks": [
+        {"file_equals": {"path": "config.yaml", "content": "port: 8080"}},
+        {"called": "write_file"},
+        {"max_steps": 3},
+        {"judge": "The agent created config.yaml containing only the line `port: 8080`, and said so."}
+      ]
+    }
+  ]
+}

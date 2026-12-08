@@ -1,0 +1,55 @@
+{
+  "cases": [
+    {
+      "name": "ship-day",
+      "passed": 1,
+      "total": 1,
+      "mean_tokens": 220,
+      "mean_steps": 2,
+      "trials": [
+        {
+          "passed": true,
+          "status": "done",
+          "steps": 2,
+          "tool_calls": 1,
+          "tokens": 220,
+          "duration_ms": 2
+        }
+      ]
+    },
+    {
+      "name": "find-todo",
+      "passed": 1,
+      "total": 1,
+      "mean_tokens": 220,
+      "mean_steps": 2,
+      "trials": [
+        {
+          "passed": true,
+          "status": "done",
+          "steps": 2,
+          "tool_calls": 1,
+          "tokens": 220,
+          "duration_ms": 9
+        }
+      ]
+    },
+    {
+      "name": "write-config",
+      "passed": 1,
+      "total": 1,
+      "mean_tokens": 220,
+      "mean_steps": 2,
+      "trials": [
+        {
+          "passed": true,
+          "status": "done",
+          "steps": 2,
+          "tool_calls": 1,
+          "tokens": 220,
+          "duration_ms": 0
+        }
+      ]
+    }
+  ]
+}

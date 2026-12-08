@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "turns": [
+    {
+      "request": {
+        "system": "You are WAYNE, an agent working inside one directory, the workspace.\nAll paths are relative to the workspace. Look at the files before you answer\nquestions about them, and say which files your answer is based on.\nBe direct and concise.",
+        "messages": [
+          {
+            "role": "user",
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "Which file has a TODO in it, and what does it say?"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "list_dir",
+            "description": "List a directory. Directories end in /.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Directory relative to the workspace. Default: the workspace itself."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Read a text file. Lines are numbered so you can ask for a range.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer",
+                  "description": "How many lines to return. Default 400."
+                },
+                "offset": {
+                  "type": "integer",
+                  "description": "First line to return, starting at 1."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "File relative to the workspace."
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "search",
+            "description": "Search text files for a regular expression. Returns path:line: text.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "max_results": {
+                  "type": "integer",
+                  "description": "Stop after this many matches. Default 50."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Directory to search. Default: the whole workspace."
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Go regular expression (RE2), matched against each line."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "max_tokens": 16000
+      },
+      "response": {
+        "message": {
+          "role": "assistant",
+          "blocks": [
+            {
+              "kind": "tool_use",
+              "tool_use_id": "toolu_01",
+              "tool_name": "search",
+              "input": {
+                "pattern": "TODO"
+              }
+            }
+          ]
+        },
+        "stop_reason": "tool_use",
+        "usage": {
+          "input_tokens": 100,
+          "output_tokens": 10
+        }
+      }
+    },
+    {
+      "request": {
+        "system": "You are WAYNE, an agent working inside one directory, the workspace.\nAll paths are relative to the workspace. Look at the files before you answer\nquestions about them, and say which files your answer is based on.\nBe direct and concise.",
+        "messages": [
+          {
+            "role": "user",
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "Which file has a TODO in it, and what does it say?"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "blocks": [
+              {
+                "kind": "tool_use",
+                "tool_use_id": "toolu_01",
+                "tool_name": "search",
+                "input": {
+                  "pattern": "TODO"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "blocks": [
+              {
+                "kind": "tool_result",
+                "text": "retry.go:3: // TODO: back off between retries",
+                "tool_use_id": "toolu_01"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "list_dir",
+            "description": "List a directory. Directories end in /.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Directory relative to the workspace. Default: the workspace itself."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Read a text file. Lines are numbered so you can ask for a range.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer",
+                  "description": "How many lines to return. Default 400."
+                },
+                "offset": {
+                  "type": "integer",
+                  "description": "First line to return, starting at 1."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "File relative to the workspace."
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "search",
+            "description": "Search text files for a regular expression. Returns path:line: text.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "max_results": {
+                  "type": "integer",
+                  "description": "Stop after this many matches. Default 50."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Directory to search. Default: the whole workspace."
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Go regular expression (RE2), matched against each line."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "max_tokens": 16000
+      },
+      "response": {
+        "message": {
+          "role": "assistant",
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "retry.go, line 3: \"TODO: back off between retries\"."
+            }
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 100,
+          "output_tokens": 10
+        }
+      }
+    }
+  ]
+}
