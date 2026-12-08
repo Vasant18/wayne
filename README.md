@@ -21,6 +21,7 @@ deletes things, and a run you need to explain afterwards.
 | [`wayne`](.) | The engine: loop, budgets, parallel tool dispatch, approvals, timeouts, events. |
 | [`tools/files`](tools/files) | list, read, search and write inside one directory, enforced by `os.Root`. |
 | [`journal`](journal) | The run journal on disk: one CRC-checked line per record, fsynced, repaired after a torn write. |
+| [`mcp`](mcp) | MCP client: tools from any MCP server, over stdio or Streamable HTTP, on both the 2026 stateless protocol and the older handshake. |
 | [`cmd/wayne`](cmd/wayne) | CLI: run a task on a directory, with a live log, write approval and a JSONL trace. |
 
 ## The loop
@@ -64,6 +65,17 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | It dies after a tool finished, before the round was saved | The journaled result is reused; the tool does not run again | `TestCrashAtEveryRecord` |
 | The crash tears the last line of the journal | A CRC on every line catches it, even if the torn part ends in a newline; `Open` cuts it off. Damage anywhere else refuses the file | `TestTornTailIsCutOff`, `TestDamageBeforeTheEndIsRefused` |
 | Two processes resume the same run | The journal holds an exclusive file lock | `TestOneProcessAtATime` |
+| An MCP server may speak the 2026-07-28 protocol, the older `initialize` handshake, or be slow to start | `server/discover` goes first. An answer, or an error only a modern server sends, means modern; any other error means legacy and gets the handshake. A stdio server that stays silent past `ProbeTimeout` is sent `initialize` as well, and whichever succeeds wins, so a slow `npx` start is not mistaken for a legacy server | `TestLegacyServerGetsTheHandshake`, `TestSilentLegacyServerAfterTheProbeTimeout`, `TestSlowModernServerIsNotMistakenForLegacy`, `TestNoCommonVersion`, `TestHTTPLegacy` |
+| An MCP server says its tool is read-only | Annotations are the server's claim. Unless the server is marked `trust`, every call asks for approval, runs alone, and is not re-run after a crash | `TestAnnotationsNeedTrust`, `TestEngineRunsMCPTools`, `TestMCPToolsAskFirst` |
+| A server swaps a tool's description after you started | The tool list is read once, at connect; change notifications are not listened to | `TestModernServer` |
+| A third-party server reads your environment | A stdio server gets `PATH`, `HOME`, `USER` and a few like them, plus what its config lists. `ANTHROPIC_API_KEY` and the rest stay out | `TestSubprocessGetsOnlyTheBaseEnvironment` |
+| A server dies mid-call | The call fails as "not known whether it took effect", with the server's last stderr. The next call starts a fresh process, at most 3 times | `TestServerCrashMidCall`, `TestRestartsAreLimited` |
+| A server call hangs | The engine's tool timeout cancels it: `notifications/cancelled` on stdio, a closed stream on HTTP. The connection stays usable | `TestTimeoutCancelsTheCall` |
+| A server writes a line that never ends | Anything over 32 MiB stops the server instead of eating memory | `TestOversizedMessageKillsTheServer` |
+| A token in the server URL, or a redirect to another host | Errors drop the URL; redirects to another origin are refused, so configured headers never reach a host you did not name | `TestHTTPErrorsKeepTheURLOut`, `TestRedirectToAnotherOriginIsRefused` |
+| `${TOKEN}` in the config is not set | Loading fails, rather than sending `Bearer ` | `TestParseConfigErrors`, `TestBadMCPConfigStopsTheRun` |
+| A tool name a model API rejects, or two that clash once cleaned | Names become `server__tool` in `[a-zA-Z0-9_-]`, max 64; a shortened or clashing name gets a hash suffix | `TestToolNamesAndAllowlist` |
+| A legacy HTTP server forgets the session | A 404 means it never ran the request, so WAYNE handshakes again and resends once | `TestHTTPLegacy` |
 
 ## Design decisions
 
@@ -120,6 +132,25 @@ What resume does not save: a model call that was in flight is made again
 runs again. Canceled, failed and time-limited runs get no end record, so
 they can be resumed later.
 
+**MCP tools are untrusted by default.** An MCP server is code someone else
+wrote, and everything it says, its tool descriptions and its annotations
+included, ends up in front of the model or decides what runs unasked. So
+WAYNE believes none of it unless the config says `"trust": true`: every
+call goes through the approver, nothing runs in parallel, and nothing is
+re-run after a crash. Trusted, a `readOnlyHint` tool runs without asking.
+The tool list is a snapshot from connect time, so a server cannot change
+what a tool says it does after you looked at it.
+
+The MCP client is written against the spec, with no SDK. Revision
+2026-07-28 made the protocol stateless (no handshake, no sessions; each
+request carries its version in `_meta`), but most servers still speak the
+2025 handshake, so the client speaks both and settles which per server. What
+it does not do: OAuth sign-in (put a token in `headers`), elicitation and
+other mid-call user input, sampling, roots, resources, prompts, change
+subscriptions, and the HTTP+SSE transport deprecated in 2025. Image, audio
+and binary results reach the model as a one-line description, because tool
+results here are text.
+
 **Every tool_use gets a tool_result.** Even on cancel. A transcript with an
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
 always resumable with `RunMessages`.
@@ -137,7 +168,26 @@ bin/wayne -trace run.jsonl -v "find every TODO and group them by package"
 bin/wayne -journal run.wal -write "split config.go into one file per section"
 # ... the laptop dies, or you press Ctrl-C ...
 bin/wayne -resume run.wal -write
+
+bin/wayne -mcp servers.json "list the open issues labelled bug"
 ```
+
+`-mcp` takes the `mcpServers` file other MCP clients use, plus two
+WAYNE fields: `trust` and `tools` (an allowlist of the server's tool names).
+
+```json
+{"mcpServers": {
+  "github": {"command": "github-mcp-server", "args": ["stdio"],
+             "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"},
+             "tools": ["list_issues", "get_issue"]},
+  "docs":   {"type": "http", "url": "https://docs.example.com/mcp",
+             "headers": {"Authorization": "Bearer ${DOCS_TOKEN}"},
+             "trust": true}
+}}
+```
+
+`${VAR}` and `${VAR:-default}` come from your environment, and a missing
+one is an error. Server stderr is shown with `-v`.
 
 | Flag | Default | |
 |---|---|---|
@@ -151,7 +201,8 @@ bin/wayne -resume run.wal -write
 | `-stream` | on | print the model's text as it is written |
 | `-compact-at` | 200000 | summarize into a fresh context past this many tokens; 0 never |
 | `-journal` | none | record the run in this file so it can be resumed |
-| `-resume` | none | continue the run in this file; pass the same `-dir` and `-write` |
+| `-resume` | none | continue the run in this file; pass the same `-dir`, `-write` and `-mcp` |
+| `-mcp` | none | JSON file of MCP servers whose tools the agent gets |
 
 When `ANTHROPIC_BASE_URL` is set, the CLI leaves `eager_input_streaming`
 off, because gateways in front of the API may reject the field.
@@ -201,7 +252,8 @@ streaming path is what they cover.
    observer, guard streamed tool input, compact long runs into a summary.
 3. **Durable runs** (done): a write-ahead journal, resume after a crash,
    idempotency keys, and no repeated side effects.
-4. **MCP client**: load tools from any MCP server.
+4. **MCP client** (done): tools from any MCP server, stdio or Streamable
+   HTTP, 2026 stateless protocol and the 2025 handshake.
 5. **Sub-agents**: a tool that runs another engine with its own budget.
 6. **More providers**: an OpenAI-compatible adapter, so Ollama and local
    models plug in.
