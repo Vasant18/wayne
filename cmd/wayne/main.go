@@ -4,9 +4,12 @@
 //	wayne -write "add a README section on configuration"
 //	wayne -journal run.wal -write "rename the config package"
 //	wayne -resume run.wal -write
+//	wayne -mcp servers.json "triage the open issues"
 //
 // The agent can list, read and search files under -dir. With -write it can
-// also write files there, after you approve each write.
+// also write files there, after you approve each write. With -mcp it also
+// gets the tools of the MCP servers in that file; each call to them asks
+// first, unless the server is marked trusted and the tool is read-only.
 package main
 
 import (
@@ -61,7 +64,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	stream := fl.Bool("stream", true, "print the model's text as it is written")
 	compactAt := fl.Int("compact-at", 200_000, "summarize and start a fresh context past this many tokens, 0 never")
 	journalPath := fl.String("journal", "", "record the run in this file so it can be resumed")
-	resumePath := fl.String("resume", "", "resume the run recorded in this file (use the same -dir and -write)")
+	resumePath := fl.String("resume", "", "resume the run recorded in this file (use the same -dir, -write and -mcp)")
+	mcpPath := fl.String("mcp", "", "load tools from the MCP servers in this JSON file")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
 		fmt.Fprintln(stderr, "       wayne -resume run.wal [flags]")
@@ -86,6 +90,17 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	tools := ws.ReadTools()
 	if *write {
 		tools = append(tools, ws.WriteTool())
+	}
+	if *mcpPath != "" {
+		clients, err := connectMCP(ctx, *mcpPath, *verbose, stderr)
+		if err != nil {
+			fmt.Fprintln(stderr, "wayne:", err)
+			return 1
+		}
+		defer closeMCP(clients)
+		for _, c := range clients {
+			tools = append(tools, c.Tools()...)
+		}
 	}
 	reg, err := tool.NewRegistry(tools...)
 	if err != nil {
