@@ -76,6 +76,12 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | `${TOKEN}` in the config is not set | Loading fails, rather than sending `Bearer ` | `TestParseConfigErrors`, `TestBadMCPConfigStopsTheRun` |
 | A tool name a model API rejects, or two that clash once cleaned | Names become `server__tool` in `[a-zA-Z0-9_-]`, max 64; a shortened or clashing name gets a hash suffix | `TestToolNamesAndAllowlist` |
 | A legacy HTTP server forgets the session | A 404 means it never ran the request, so WAYNE handshakes again and resends once | `TestHTTPLegacy` |
+| A sub-agent spends tokens the parent's budget never sees | The child's tokens count toward the parent's `MaxTokens`, the child may use only what the parent has left, and they are journaled with the call, so a resumed run still counts them | `TestSubAgentTokensCountAgainstTheParent`, `TestSubAgentTokensAreJournaled` |
+| A write is delegated to a sub-agent to get around its approval | The child's calls go to its own approver, or else the parent's; the prompt names the sub-agent | `TestSubAgentUsesTheParentsApprover` |
+| An agent can reach itself as a sub-agent | Nesting stops at `MaxAgentDepth` (3) with an error result | `TestSubAgentsCannotNestForever` |
+| A sub-agent runs out of steps, tokens or time | The parent gets an error result with the child's status and last output, and decides what to do | `TestSubAgentTokensCountAgainstTheParent` |
+| What did the sub-agent actually do? | Its events reach the parent's observer and the trace, tagged `"agent": "researcher/fetcher"`; the CLI shows them indented | `TestSubAgentEventsReachTheParent`, `TestExploreSubAgent` |
+| Several independent investigations | A child whose tools are all read-only is read-only itself: it runs in parallel with the others, and a crashed run may run it again | `TestReadOnlyChildrenRunInParallel` |
 
 ## Design decisions
 
@@ -151,6 +157,17 @@ subscriptions, and the HTTP+SSE transport deprecated in 2025. Image, audio
 and binary results reach the model as a one-line description, because tool
 results here are text.
 
+**A sub-agent is a tool.** `wayne.SubAgent` wraps a second engine (its
+own model, tools, prompt and budget) as a tool with one input, the task.
+So timeouts, approval, parallel dispatch and the journal treat it like any
+other tool, and the engine loop did not change. The child starts from the
+task alone and only its answer comes back, which is the point: twenty file
+reads stay in the child's context, not the parent's. What a sub-agent
+cannot do is get around its parent: tokens, approvals and nesting depth are
+all inherited. Its run is not journaled on its own; after a crash a
+read-only child starts over, and one with side effects is reported as
+interrupted, like any other tool.
+
 **Every tool_use gets a tool_result.** Even on cancel. A transcript with an
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
 always resumable with `RunMessages`.
@@ -170,7 +187,11 @@ bin/wayne -journal run.wal -write "split config.go into one file per section"
 bin/wayne -resume run.wal -write
 
 bin/wayne -mcp servers.json "list the open issues labelled bug"
+bin/wayne -explore "which packages read the config, and how?"
 ```
+
+`-explore` adds a read-only sub-agent the agent can hand wide searches to,
+several at once.
 
 `-mcp` takes the `mcpServers` file other MCP clients use, plus two
 WAYNE fields: `trust` and `tools` (an allowlist of the server's tool names).
@@ -203,6 +224,7 @@ one is an error. Server stderr is shown with `-v`.
 | `-journal` | none | record the run in this file so it can be resumed |
 | `-resume` | none | continue the run in this file; pass the same `-dir`, `-write` and `-mcp` |
 | `-mcp` | none | JSON file of MCP servers whose tools the agent gets |
+| `-explore` | off | add `explore`, a read-only sub-agent for wide searches (15 steps, 5 minutes) |
 
 When `ANTHROPIC_BASE_URL` is set, the CLI leaves `eager_input_streaming`
 off, because gateways in front of the API may reject the field.
@@ -254,7 +276,8 @@ streaming path is what they cover.
    idempotency keys, and no repeated side effects.
 4. **MCP client** (done): tools from any MCP server, stdio or Streamable
    HTTP, 2026 stateless protocol and the 2025 handshake.
-5. **Sub-agents**: a tool that runs another engine with its own budget.
+5. **Sub-agents** (done): a tool that runs another engine, bound by its
+   parent's token budget and approvals.
 6. **More providers**: an OpenAI-compatible adapter, so Ollama and local
    models plug in.
 7. **Evals**: replay tasks, grade outcomes, catch regressions in CI.
