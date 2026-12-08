@@ -52,8 +52,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	fl := flag.NewFlagSet("wayne", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	dir := fl.String("dir", ".", "workspace directory")
-	model := fl.String("model", envOr("WAYNE_MODEL", anthropic.DefaultModel), "model id")
-	effort := fl.String("effort", "", "low, medium, high, xhigh or max")
+	providerName := fl.String("provider", envOr("WAYNE_PROVIDER", "anthropic"), "anthropic, openai, or ollama (any OpenAI-compatible server with -base-url)")
+	model := fl.String("model", os.Getenv("WAYNE_MODEL"), "model id (default "+anthropic.DefaultModel+" for anthropic)")
+	baseURL := fl.String("base-url", "", "API root; for ollama the default is "+ollamaBaseURL)
+	effort := fl.String("effort", "", "low, medium, high (and xhigh, max for anthropic)")
 	write := fl.Bool("write", false, "let the agent write files (each write asks first)")
 	yes := fl.Bool("yes", false, "approve every write without asking")
 	maxSteps := fl.Int("max-steps", 25, "model calls before giving up")
@@ -88,13 +90,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	defer ws.Close()
 
-	claude := anthropic.New(anthropic.Config{
-		Model:   *model,
-		Effort:  *effort,
-		Options: sdkOptions,
-		// Gateways in front of the API may reject eager_input_streaming.
-		NoEagerToolInput: os.Getenv("ANTHROPIC_BASE_URL") != "",
-	})
+	prov, err := newProvider(*providerName, *model, *effort, *baseURL)
+	if err != nil {
+		printErr(stderr, err)
+		return 2
+	}
 
 	tools := ws.ReadTools()
 	if *write {
@@ -112,7 +112,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 	}
 	if *explore {
-		explorer, err := exploreAgent(claude, ws, *compactAt)
+		explorer, err := exploreAgent(prov.model, ws, *compactAt)
 		if err != nil {
 			printErr(stderr, err)
 			return 1
@@ -142,7 +142,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 
 	engine, err := wayne.New(wayne.Config{
-		Model:     claude,
+		Model:     prov.model,
 		Tools:     reg,
 		System:    systemPrompt,
 		Budget:    wayne.Budget{MaxSteps: *maxSteps, MaxTokens: *maxTokens, MaxDuration: *timeout},
@@ -156,7 +156,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 1
 	}
 
-	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", *model, ws.Dir(), reg.Len())
+	fmt.Fprintf(stderr, "WAYNE · %s · %s · %d tools\n", prov.name, ws.Dir(), reg.Len())
 	var res *wayne.Result
 	switch {
 	case *resumePath != "":
@@ -195,7 +195,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		var le *llm.Error
 		if errors.As(err, &le) && le.Kind == llm.ErrAuth {
-			fmt.Fprintln(stderr, "wayne: the API rejected the credentials; set ANTHROPIC_API_KEY")
+			fmt.Fprintln(stderr, "wayne: the API rejected the credentials;", prov.keyHelp)
 		}
 		printErr(stderr, err)
 	}
