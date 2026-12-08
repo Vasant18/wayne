@@ -16,6 +16,7 @@ deletes things, and a run you need to explain afterwards.
 | [`learn/`](learn) | The whole agent loop in one readable function, straight on the Claude SDK. Read it first. |
 | [`llm`](llm) | Provider-neutral messages, tool specs, usage, stop reasons and error kinds. The engine only speaks this. |
 | [`llm/anthropic`](llm/anthropic) | Claude adapter on the official Go SDK. Prompt caching on, errors classified, URLs kept out of messages. |
+| [`llm/openai`](llm/openai) | Chat Completions adapter on `net/http`, for OpenAI and every server that copies its API: Ollama, vLLM, llama.cpp, LM Studio. |
 | [`llm/scripted`](llm/scripted) | A fake model that replays turns. Every engine test runs offline with it. |
 | [`tool`](tool) | Typed tools: a Go struct becomes the JSON Schema, and input is checked against that schema before your function runs. |
 | [`wayne`](.) | The engine: loop, budgets, parallel tool dispatch, approvals, timeouts, events. |
@@ -76,6 +77,12 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | `${TOKEN}` in the config is not set | Loading fails, rather than sending `Bearer ` | `TestParseConfigErrors`, `TestBadMCPConfigStopsTheRun` |
 | A tool name a model API rejects, or two that clash once cleaned | Names become `server__tool` in `[a-zA-Z0-9_-]`, max 64; a shortened or clashing name gets a hash suffix | `TestToolNamesAndAllowlist` |
 | A legacy HTTP server forgets the session | A 404 means it never ran the request, so WAYNE handshakes again and resends once | `TestHTTPLegacy` |
+| A local server leaves tool call ids out, or ends a tool call with `finish_reason: "stop"` | Missing ids are made up, unique per turn; any tool call in the turn makes it a tool-use turn | `TestResponseMapping`, `TestOllamaProvider` |
+| Tool arguments that are not a JSON object | The call is flagged, as with Claude's streamed input, and the engine refuses to run it | `TestResponseMapping`, `TestStreamFromLooseServers` |
+| A server streams every tool call at index 0, or with no index | A fragment with a new id starts a new call; one without an id continues the last | `TestStreamFromLooseServers` |
+| `OPENAI_API_KEY` is set and the model is local | The adapter never reads the environment. Only `-provider openai` sends that key, so it cannot leak to a local or proxied server | `TestOllamaProvider` |
+| The stream dies halfway, or sends its error as a data line | An error, never half a turn; a failure before the first byte is retried | `TestStreamFailures` |
+| 429, 5xx or no connection from a Chat Completions server | Retried twice with backoff, or as long as `Retry-After` says; other 4xx are not retried. Errors name the host, never the URL | `TestErrors`, `TestTransportErrorKeepsTheKeyOut` |
 | A sub-agent spends tokens the parent's budget never sees | The child's tokens count toward the parent's `MaxTokens`, the child may use only what the parent has left, and they are journaled with the call, so a resumed run still counts them | `TestSubAgentTokensCountAgainstTheParent`, `TestSubAgentTokensAreJournaled` |
 | A write is delegated to a sub-agent to get around its approval | The child's calls go to its own approver, or else the parent's; the prompt names the sub-agent | `TestSubAgentUsesTheParentsApprover` |
 | An agent can reach itself as a sub-agent | Nesting stops at `MaxAgentDepth` (3) with an error result | `TestSubAgentsCannotNestForever` |
@@ -168,6 +175,17 @@ all inherited. Its run is not journaled on its own; after a crash a
 read-only child starts over, and one with side effects is reported as
 interrupted, like any other tool.
 
+**A second provider is a second adapter.** `llm/openai` is the proof of
+the first design decision: Chat Completions support is one package, and
+the loop, budgets, journal, compaction, MCP and sub-agents work on it
+unchanged. It is plain `net/http` rather than an SDK because the servers
+that matter here, Ollama and friends, are only roughly compatible, and the
+adapter has to be forgiving in exactly the places they differ. Claude's
+thinking blocks are signed for Claude, so they are left out when a
+transcript is sent to another provider. Token budgets and compaction rely
+on the usage the server reports; a server that reports none (`-provider
+ollama` asks for it with `stream_options`) leaves them blind.
+
 **Every tool_use gets a tool_result.** Even on cancel. A transcript with an
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
 always resumable with `RunMessages`.
@@ -188,6 +206,10 @@ bin/wayne -resume run.wal -write
 
 bin/wayne -mcp servers.json "list the open issues labelled bug"
 bin/wayne -explore "which packages read the config, and how?"
+
+bin/wayne -provider ollama -model qwen3 "what does main.go do?"
+bin/wayne -provider openai -model gpt-5 "find the slowest test"   # OPENAI_API_KEY
+bin/wayne -provider ollama -base-url http://gpu-box:8000/v1 -model llama-4 "..."  # vLLM, llama.cpp, LM Studio
 ```
 
 `-explore` adds a read-only sub-agent the agent can hand wide searches to,
@@ -215,7 +237,9 @@ one is an error. Server stderr is shown with `-v`.
 | `-dir` | `.` | workspace the agent can see |
 | `-write` | off | add `write_file`; every write shows its full input and asks you to type a random 4-character code |
 | `-yes` | off | approve writes without asking |
-| `-model` | `$WAYNE_MODEL` or `claude-opus-5` | |
+| `-provider` | `$WAYNE_PROVIDER` or `anthropic` | `anthropic`, `openai`, or `ollama` for any OpenAI-compatible server |
+| `-model` | `$WAYNE_MODEL`, else `claude-opus-5` for anthropic | required for `openai` and `ollama` |
+| `-base-url` | provider default | API root; `ollama` defaults to `http://localhost:11434/v1` |
 | `-effort` | API default | `low` … `max` |
 | `-max-steps`, `-max-tokens`, `-timeout` | 25, none, 10m | the run's budget |
 | `-trace` | none | JSONL file, one event per line |
@@ -226,7 +250,7 @@ one is an error. Server stderr is shown with `-v`.
 | `-mcp` | none | JSON file of MCP servers whose tools the agent gets |
 | `-explore` | off | add `explore`, a read-only sub-agent for wide searches (15 steps, 5 minutes) |
 
-When `ANTHROPIC_BASE_URL` is set, the CLI leaves `eager_input_streaming`
+When `ANTHROPIC_BASE_URL` or `-base-url` is set, the anthropic provider leaves `eager_input_streaming`
 off, because gateways in front of the API may reject the field.
 
 Exit codes: 0 answered, 1 failed or canceled, 2 usage, 3 stopped by a budget,
@@ -278,6 +302,6 @@ streaming path is what they cover.
    HTTP, 2026 stateless protocol and the 2025 handshake.
 5. **Sub-agents** (done): a tool that runs another engine, bound by its
    parent's token budget and approvals.
-6. **More providers**: an OpenAI-compatible adapter, so Ollama and local
-   models plug in.
+6. **More providers** (done): an OpenAI-compatible adapter, so Ollama and
+   local models plug in.
 7. **Evals**: replay tasks, grade outcomes, catch regressions in CI.
