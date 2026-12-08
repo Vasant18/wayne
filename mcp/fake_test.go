@@ -97,6 +97,10 @@ func serveStdio(kind string, in io.Reader, out io.Writer) {
 			}
 			continue
 		}
+		if m.isNotification() {
+			f.handle(&m) // in order: initialized must land before the next request
+			continue
+		}
 		go func() {
 			if resp := f.handle(&m); resp != nil {
 				f.out(resp)
