@@ -147,6 +147,9 @@ func replay(recs []Record) (*replayed, error) {
 			if rec.Result != nil {
 				s.finished[rec.ToolUseID] = *rec.Result
 			}
+			if rec.Usage != nil {
+				s.usage = s.usage.Add(*rec.Usage) // a sub-agent's tokens
+			}
 		case RecordResults:
 			if rec.Message != nil {
 				s.transcript = append(s.transcript, *rec.Message)

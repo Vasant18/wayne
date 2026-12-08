@@ -15,6 +15,7 @@ type RunOption func(*runOptions)
 
 type runOptions struct {
 	journal Journal
+	child   *childLink // set when this run is a sub-agent
 }
 
 // WithJournal records the run in j, so Resume can continue it after a
@@ -75,7 +76,7 @@ func (e *Engine) newRun(opts []RunOption) *run {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	return &run{
+	r := &run{
 		Engine:    e,
 		em:        &emitter{obs: e.cfg.Observer},
 		journal:   o.journal,
@@ -83,6 +84,11 @@ func (e *Engine) newRun(opts []RunOption) *run {
 		start:     time.Now(),
 		res:       &Result{},
 	}
+	if c := o.child; c != nil {
+		r.agent, r.depth, r.inherited, r.tokenCap = c.path, c.depth, c.approver, c.tokenCap
+		r.em = &emitter{obs: Observers(e.cfg.Observer, c.forward), agent: c.path}
+	}
+	return r
 }
 
 var errTimeBudget = errors.New("wayne: run time budget reached")
@@ -103,6 +109,14 @@ type run struct {
 	// provider counted it.
 	contextTokens int
 	compactOff    bool
+
+	// Set when this run is a sub-agent: its path in Event.Agent, how deep
+	// it is, the parent's approver, and the tokens the parent has left.
+	agent     string
+	depth     int
+	inherited Approver
+	tokenCap  int
+	umu       sync.Mutex // res.Usage: sub-agent calls add to it in parallel
 }
 
 func (r *run) drive(ctx context.Context, resumed *replayed) (*Result, error) {
@@ -180,7 +194,7 @@ func (r *run) loop(ctx context.Context) error {
 		if r.res.Steps >= budget.MaxSteps {
 			return r.stop(StatusStepBudget, nil)
 		}
-		if budget.MaxTokens > 0 && r.res.Usage.Total() >= budget.MaxTokens {
+		if limit := r.tokenLimit(); limit > 0 && r.usage().Total() >= limit {
 			return r.stop(StatusTokenBudget, nil)
 		}
 
@@ -296,7 +310,7 @@ func (r *run) callModel(ctx context.Context, req llm.Request) (llm.Response, err
 		r.em.emit(ev)
 		return resp, err
 	}
-	r.res.Usage = r.res.Usage.Add(resp.Usage)
+	r.addUsage(resp.Usage)
 	u := resp.Usage
 	r.contextTokens = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens + u.OutputTokens
 	ev.StopReason, ev.Usage, ev.Text, ev.ContextTokens = resp.StopReason, &resp.Usage, resp.Message.Text(), r.contextTokens
@@ -311,6 +325,35 @@ func (r *run) generate(ctx context.Context, step int, req llm.Request) (llm.Resp
 		})
 	}
 	return r.cfg.Model.Generate(ctx, req)
+}
+
+// tokenLimit is the run's token budget: its own, or what its parent had
+// left when it started, whichever is smaller. Zero is no limit.
+func (r *run) tokenLimit() int {
+	limit := r.cfg.Budget.MaxTokens
+	if r.tokenCap > 0 && (limit == 0 || r.tokenCap < limit) {
+		limit = r.tokenCap
+	}
+	return limit
+}
+
+func (r *run) usage() llm.Usage {
+	r.umu.Lock()
+	defer r.umu.Unlock()
+	return r.res.Usage
+}
+
+func (r *run) addUsage(u llm.Usage) {
+	r.umu.Lock()
+	defer r.umu.Unlock()
+	r.res.Usage = r.res.Usage.Add(u)
+}
+
+func (r *run) approver() Approver {
+	if r.cfg.Approver != nil {
+		return r.cfg.Approver
+	}
+	return r.inherited
 }
 
 func (r *run) appendMessage(m llm.Message) {

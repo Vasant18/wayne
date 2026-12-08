@@ -59,7 +59,8 @@ func (r *run) runOne(ctx context.Context, c llm.Block) llm.Block {
 	r.em.emit(Event{Type: EventToolStart, Step: step, ToolUseID: c.ToolUseID, Tool: c.ToolName, Input: c.Input})
 	start := time.Now()
 
-	out, err := r.execute(ctx, step, c)
+	sink := &usageSink{}
+	out, err := r.execute(withParent(ctx, &parentLink{run: r, sink: sink}), step, c)
 	if err != nil {
 		out = err.Error()
 	} else if out == "" {
@@ -68,8 +69,14 @@ func (r *run) runOne(ctx context.Context, c llm.Block) llm.Block {
 	out = truncate(out, r.cfg.MaxToolOutput)
 
 	res := llm.ToolResult(c.ToolUseID, out, err != nil)
+	rec := Record{Type: RecordCallFinished, ToolUseID: c.ToolUseID, Tool: c.ToolName, Result: &res}
+	// Tokens a sub-agent spent belong to this run, and to its journal.
+	if u := sink.get(); u != (llm.Usage{}) {
+		r.addUsage(u)
+		rec.Usage = &u
+	}
 	// A failed append is caught when the round's results are appended.
-	_ = r.record(Record{Type: RecordCallFinished, ToolUseID: c.ToolUseID, Tool: c.ToolName, Result: &res})
+	_ = r.record(rec)
 	r.em.emit(Event{Type: EventToolEnd, Step: step, ToolUseID: c.ToolUseID, Tool: c.ToolName,
 		Output: out, IsError: err != nil, DurationMS: time.Since(start).Milliseconds()})
 	return res
@@ -164,8 +171,8 @@ func (r *run) emitRecovered(c llm.Block, what string) {
 
 func (r *run) approve(ctx context.Context, step int, c llm.Block) Decision {
 	d := Decision{Reason: "no approver is configured"}
-	if r.cfg.Approver != nil {
-		d = r.cfg.Approver.Approve(ctx, Call{Step: step, ToolUseID: c.ToolUseID, Tool: c.ToolName, Input: c.Input})
+	if a := r.approver(); a != nil {
+		d = a.Approve(ctx, Call{Agent: r.agent, Step: step, ToolUseID: c.ToolUseID, Tool: c.ToolName, Input: c.Input})
 	}
 	if !d.Allow && d.Reason == "" {
 		d.Reason = "the user said no"

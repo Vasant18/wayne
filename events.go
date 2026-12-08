@@ -38,6 +38,9 @@ type Event struct {
 	Time time.Time `json:"time"`
 	Step int       `json:"step"`
 
+	// Agent is set on the events of a sub-agent run: the SubAgent tool
+	// name, or a path like "researcher/fetcher" when they nest.
+	Agent   string `json:"agent,omitempty"`
 	RunID   string `json:"run_id,omitempty"`
 	Resumed bool   `json:"resumed,omitempty"`
 
@@ -89,13 +92,17 @@ func JSONL(w io.Writer) Observer {
 // emitter serializes events, because parallel tool calls produce them from
 // several goroutines at once.
 type emitter struct {
-	mu  sync.Mutex
-	obs Observer
+	mu    sync.Mutex
+	obs   Observer
+	agent string
 }
 
 func (em *emitter) emit(e Event) {
 	if em.obs == nil {
 		return
+	}
+	if e.Agent == "" {
+		e.Agent = em.agent
 	}
 	e.Time = time.Now()
 	em.mu.Lock()

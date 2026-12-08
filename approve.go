@@ -7,6 +7,8 @@ import (
 
 // Call is a tool call waiting for a decision.
 type Call struct {
+	// Agent is the sub-agent asking, empty for the top-level run.
+	Agent     string
 	Step      int
 	ToolUseID string
 	Tool      string
