@@ -302,6 +302,25 @@ func TestRedirectToAnotherOriginIsRefused(t *testing.T) {
 	}
 }
 
+func TestHTTPEventOfManySmallLinesIsCapped(t *testing.T) {
+	defer func(n int) { maxMessage = n }(maxMessage)
+	maxMessage = 4096
+	_, srv := newHTTPFake(t, "modern")
+	c := connect(t, httpConfig(srv.URL))
+	big := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for range 2000 {
+			io.WriteString(w, "data: xxxxxxxx\n") // each line is short; the event is not
+		}
+	}))
+	defer big.Close()
+	c.t.(*httpTransport).url = big.URL
+	_, err := run(t, find(t, c, "web__echo"), `{}`)
+	if err == nil || !strings.Contains(err.Error(), "event over 4096 bytes") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestHeaderValueEncoding(t *testing.T) {
 	b64 := func(s string) string { return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(s)) + "?=" }
 	for in, want := range map[string]string{

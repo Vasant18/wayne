@@ -82,7 +82,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 	ws, err := files.Open(*dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "wayne:", err)
+		printErr(stderr, err)
 		return 1
 	}
 	defer ws.Close()
@@ -94,7 +94,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if *mcpPath != "" {
 		clients, err := connectMCP(ctx, *mcpPath, *verbose, stderr)
 		if err != nil {
-			fmt.Fprintln(stderr, "wayne:", err)
+			printErr(stderr, err)
 			return 1
 		}
 		defer closeMCP(clients)
@@ -104,7 +104,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	reg, err := tool.NewRegistry(tools...)
 	if err != nil {
-		fmt.Fprintln(stderr, "wayne:", err)
+		printErr(stderr, err)
 		return 1
 	}
 
@@ -112,7 +112,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if *tracePath != "" {
 		f, err := os.Create(*tracePath)
 		if err != nil {
-			fmt.Fprintln(stderr, "wayne:", err)
+			printErr(stderr, err)
 			return 1
 		}
 		defer f.Close()
@@ -142,7 +142,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		Observer:  observer,
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, "wayne:", err)
+		printErr(stderr, err)
 		return 1
 	}
 
@@ -152,7 +152,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case *resumePath != "":
 		j, jerr := journal.Open(*resumePath)
 		if jerr != nil {
-			fmt.Fprintln(stderr, "wayne:", jerr)
+			printErr(stderr, jerr)
 			return 1
 		}
 		defer j.Close()
@@ -160,7 +160,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case *journalPath != "":
 		j, jerr := journal.Open(*journalPath)
 		if jerr != nil {
-			fmt.Fprintln(stderr, "wayne:", jerr)
+			printErr(stderr, jerr)
 			return 1
 		}
 		defer j.Close()
@@ -173,7 +173,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		res, err = engine.Run(ctx, task)
 	}
 	if res == nil {
-		fmt.Fprintln(stderr, "wayne:", err)
+		printErr(stderr, err)
 		return 1
 	}
 	if res.Output != "" {
@@ -187,7 +187,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		if errors.As(err, &le) && le.Kind == llm.ErrAuth {
 			fmt.Fprintln(stderr, "wayne: the API rejected the credentials; set ANTHROPIC_API_KEY")
 		}
-		fmt.Fprintln(stderr, "wayne:", err)
+		printErr(stderr, err)
 	}
 	switch res.Status {
 	case wayne.StatusDone:
@@ -203,4 +203,10 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// printErr shows an error with control characters escaped: errors can carry
+// text from MCP servers and APIs, which must not reach the terminal raw.
+func printErr(w io.Writer, err error) {
+	fmt.Fprintln(w, "wayne:", safeText(err.Error()))
 }

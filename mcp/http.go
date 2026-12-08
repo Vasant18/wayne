@@ -103,13 +103,22 @@ func (t *httpTransport) call(ctx context.Context, id int64, body []byte, h heade
 // events are notifications about this request, or, from a legacy server,
 // requests of its own, which are answered.
 func (t *httpTransport) readStream(ctx context.Context, body io.Reader, id int64, h headers) (json.RawMessage, error) {
-	r := bufio.NewReaderSize(body, 64<<10)
+	// One event is capped like one message; the whole stream at a few
+	// times that, so endless notifications cannot keep a call alive on
+	// bandwidth alone.
+	limit := int64(4 * maxMessage)
+	lr := &io.LimitedReader{R: body, N: limit}
+	r := bufio.NewReaderSize(lr, 64<<10)
 	var data []string
+	size := 0
 	for {
 		line, err := readLine(r, maxMessage)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if lr.N <= 0 {
+				return nil, fmt.Errorf("%w: the response stream passed %d bytes", ErrUnknownOutcome, limit)
 			}
 			return nil, fmt.Errorf("%w: the response stream ended early (%v)", ErrUnknownOutcome, cleanErr(err))
 		}
@@ -121,7 +130,7 @@ func (t *httpTransport) readStream(ctx context.Context, body io.Reader, id int64
 			}
 			var m message
 			err := json.Unmarshal([]byte(strings.Join(data, "\n")), &m)
-			data = data[:0]
+			data, size = data[:0], 0
 			if err != nil {
 				continue
 			}
@@ -134,6 +143,9 @@ func (t *httpTransport) readStream(ctx context.Context, body io.Reader, id int64
 		case bytes.HasPrefix(line, []byte("data:")):
 			d := line[len("data:"):]
 			d = bytes.TrimPrefix(d, []byte(" "))
+			if size += len(d) + 1; size > maxMessage {
+				return nil, fmt.Errorf("%w: the server sent an event over %d bytes", ErrUnknownOutcome, maxMessage)
+			}
 			data = append(data, string(d))
 		}
 		// "event:", "id:", "retry:" and ":" comments carry nothing WAYNE needs.
