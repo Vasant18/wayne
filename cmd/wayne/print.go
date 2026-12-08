@@ -26,9 +26,16 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 	streaming := false // text of the current turn is being printed live
 	col := 0           // columns used on the current streamed row
 	return func(e wayne.Event) {
+		if e.Agent != "" && e.Type == wayne.EventDelta {
+			return // a sub-agent's text is not streamed; its answer comes back as a tool result
+		}
 		if streaming && e.Type != wayne.EventDelta {
 			fmt.Fprintln(w)
 			streaming = false
+		}
+		if e.Agent != "" {
+			agentLine(w, e, verbose)
+			return
 		}
 		switch e.Type {
 		case wayne.EventRunStart:
@@ -103,13 +110,44 @@ func printer(w io.Writer, verbose bool) wayne.Observer {
 	}
 }
 
+// agentLine shows a sub-agent's event as one indented line.
+func agentLine(w io.Writer, e wayne.Event, verbose bool) {
+	p := "    ↳ " + oneLine(e.Agent, 30) + " "
+	width := termWidth(w) - len([]rune(p)) - 4
+	switch e.Type {
+	case wayne.EventRunStart:
+		fmt.Fprintf(w, "%sstarted: %s\n", p, oneLine(e.Text, width-9))
+	case wayne.EventModelReply:
+		if e.Error != "" {
+			fmt.Fprintf(w, "%smodel error: %s\n", p, oneLine(e.Error, width-13))
+		}
+	case wayne.EventToolStart:
+		name := oneLine(e.Tool, 40)
+		fmt.Fprintf(w, "%s→ %s %s\n", p, name, oneLine(string(e.Input), width-len([]rune(name))-3))
+	case wayne.EventToolEnd:
+		if verbose || e.IsError {
+			mark := "ok"
+			if e.IsError {
+				mark = "error"
+			}
+			fmt.Fprintf(w, "%s  %s · %s\n", p, mark, oneLine(e.Output, width-10))
+		}
+	case wayne.EventRunEnd:
+		fmt.Fprintf(w, "%s%s after %d steps · %d tokens · %s\n", p, e.Status, e.Step, e.Usage.Total(), ms(e.DurationMS))
+	}
+}
+
 // terminalApprover asks on the terminal before each call that needs it.
 // Every input field is shown in full up to approvalLines lines, and
 // anything hidden is counted, so you never approve text you did not see
 // without being told.
 func terminalApprover(in *bufio.Reader, w io.Writer) wayne.Approver {
 	return wayne.ApproverFunc(func(_ context.Context, c wayne.Call) wayne.Decision {
-		fmt.Fprintf(w, "\n  ── approval required ──\n  %s wants to run:\n", safe(c.Tool))
+		who := safe(c.Tool)
+		if c.Agent != "" {
+			who += " (for sub-agent " + safe(c.Agent) + ")"
+		}
+		fmt.Fprintf(w, "\n  ── approval required ──\n  %s wants to run:\n", who)
 		var fields map[string]any
 		if err := json.Unmarshal(c.Input, &fields); err != nil {
 			fmt.Fprintf(w, "    (input is not a JSON object: %s)\n", oneLine(string(c.Input), 200))

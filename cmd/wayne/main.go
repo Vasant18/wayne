@@ -66,6 +66,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	journalPath := fl.String("journal", "", "record the run in this file so it can be resumed")
 	resumePath := fl.String("resume", "", "resume the run recorded in this file (use the same -dir, -write and -mcp)")
 	mcpPath := fl.String("mcp", "", "load tools from the MCP servers in this JSON file")
+	explore := fl.Bool("explore", false, "give the agent a read-only sub-agent for wide searches of the workspace")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
 		fmt.Fprintln(stderr, "       wayne -resume run.wal [flags]")
@@ -87,6 +88,14 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	defer ws.Close()
 
+	claude := anthropic.New(anthropic.Config{
+		Model:   *model,
+		Effort:  *effort,
+		Options: sdkOptions,
+		// Gateways in front of the API may reject eager_input_streaming.
+		NoEagerToolInput: os.Getenv("ANTHROPIC_BASE_URL") != "",
+	})
+
 	tools := ws.ReadTools()
 	if *write {
 		tools = append(tools, ws.WriteTool())
@@ -101,6 +110,14 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		for _, c := range clients {
 			tools = append(tools, c.Tools()...)
 		}
+	}
+	if *explore {
+		explorer, err := exploreAgent(claude, ws, *compactAt)
+		if err != nil {
+			printErr(stderr, err)
+			return 1
+		}
+		tools = append(tools, explorer)
 	}
 	reg, err := tool.NewRegistry(tools...)
 	if err != nil {
@@ -124,13 +141,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		approver = wayne.AllowAll
 	}
 
-	claude := anthropic.New(anthropic.Config{
-		Model:   *model,
-		Effort:  *effort,
-		Options: sdkOptions,
-		// Gateways in front of the API may reject eager_input_streaming.
-		NoEagerToolInput: os.Getenv("ANTHROPIC_BASE_URL") != "",
-	})
 	engine, err := wayne.New(wayne.Config{
 		Model:     claude,
 		Tools:     reg,

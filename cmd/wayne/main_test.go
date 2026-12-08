@@ -154,6 +154,34 @@ func TestReadAndAnswer(t *testing.T) {
 	}
 }
 
+func TestExploreSubAgent(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main // TODO: retry\n"), 0o644)
+	withFakeAPI(t,
+		reply("tool_use", `{"type":"tool_use","id":"p1","name":"explore","input":{"task":"find TODOs"}}`),
+		// The explorer's own turns: one search, then its report.
+		reply("tool_use", `{"type":"tool_use","id":"c1","name":"search","input":{"pattern":"TODO"}}`),
+		reply("end_turn", `{"type":"text","text":"One TODO, in main.go:1."}`),
+		reply("end_turn", `{"type":"text","text":"There is one TODO, in main.go."}`),
+	)
+	var out, errOut bytes.Buffer
+	if code := run(context.Background(), []string{"-dir", dir, "-explore", "any TODOs?"}, strings.NewReader(""), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errOut.String())
+	}
+	log := errOut.String()
+	for _, want := range []string{"→ explore", "↳ explore started: find TODOs", "↳ explore → search", "↳ explore done after 2 steps"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("log has no %q:\n%s", want, log)
+		}
+	}
+	if strings.Contains(log, "│ One TODO") {
+		t.Error("the sub-agent's text was streamed into the main log")
+	}
+	if out.String() != "There is one TODO, in main.go.\n" {
+		t.Errorf("stdout %q", out.String())
+	}
+}
+
 func TestWriteAsksFirst(t *testing.T) {
 	writeCall := reply("tool_use", `{"type":"tool_use","id":"t1","name":"write_file","input":{"path":"out.txt","content":"new"}}`)
 	done := reply("end_turn", `{"type":"text","text":"ok"}`)
