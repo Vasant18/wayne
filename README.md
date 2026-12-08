@@ -23,7 +23,10 @@ deletes things, and a run you need to explain afterwards.
 | [`tools/files`](tools/files) | list, read, search and write inside one directory, enforced by `os.Root`. |
 | [`journal`](journal) | The run journal on disk: one CRC-checked line per record, fsynced, repaired after a torn write. |
 | [`mcp`](mcp) | MCP client: tools from any MCP server, over stdio or Streamable HTTP, on both the 2026 stateless protocol and the older handshake. |
+| [`eval`](eval) | Evals: cases, checks, an LLM judge, reports, baseline comparison, and cassettes that record a trial's model calls and replay them offline. |
 | [`cmd/wayne`](cmd/wayne) | CLI: run a task on a directory, with a live log, write approval and a JSONL trace. |
+| [`cmd/wayne-eval`](cmd/wayne-eval) | Runs eval cases live, records them, or replays them in CI against a baseline. |
+| [`evals`](evals) | Example cases, their cassettes and the baseline report CI compares with. |
 
 ## The loop
 
@@ -83,6 +86,12 @@ task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ───
 | `OPENAI_API_KEY` is set and the model is local | The adapter never reads the environment. Only `-provider openai` sends that key, so it cannot leak to a local or proxied server | `TestOllamaProvider` |
 | The stream dies halfway, or sends its error as a data line | An error, never half a turn; a failure before the first byte is retried | `TestStreamFailures` |
 | 429, 5xx or no connection from a Chat Completions server | Retried twice with backoff, or as long as `Retry-After` says; other 4xx are not retried. Errors name the host, never the URL | `TestErrors`, `TestTransportErrorKeepsTheKeyOut` |
+| A change to a prompt, a tool or the loop alters what the model is sent | Replay fails at the first turn whose request differs from the recording, and shows both sides: `message 3 (user): block 1 (tool_result) text: recorded "…friday", now "…monday"` | `TestReplayCatchesDrift`, `TestReplayFailsOnDrift` |
+| A change makes the agent stop sooner | Recorded turns that were never asked for fail the trial | `TestReplayFailsWhenTheRunStopsEarly` |
+| A case quietly gets worse | Against a baseline report, any drop in pass rate fails, so do mean tokens up 25% or steps up 50%, and so does a baseline case that was not run, so deleting a case does not hide it | `TestCompare` |
+| Models are not deterministic | `-trials N` with `-min-pass`: a case is graded on its pass rate, not one lucky run | `TestRunGradesTrials` |
+| An eval that writes files | Every trial gets a fresh temporary workspace, removed afterwards; writes are approved without asking only there, and case files cannot point outside it | `TestWorkspacesAreRemoved`, `TestBadCases` |
+| The agent's answer tries to talk the judge into a PASS | The answer and the files reach the judge inside tags marked as data. A judge is still a model: exact checks come first, the judge for what they cannot say | `TestJudge` |
 | A sub-agent spends tokens the parent's budget never sees | The child's tokens count toward the parent's `MaxTokens`, the child may use only what the parent has left, and they are journaled with the call, so a resumed run still counts them | `TestSubAgentTokensCountAgainstTheParent`, `TestSubAgentTokensAreJournaled` |
 | A write is delegated to a sub-agent to get around its approval | The child's calls go to its own approver, or else the parent's; the prompt names the sub-agent | `TestSubAgentUsesTheParentsApprover` |
 | An agent can reach itself as a sub-agent | Nesting stops at `MaxAgentDepth` (3) with an error result | `TestSubAgentsCannotNestForever` |
@@ -186,6 +195,23 @@ transcript is sent to another provider. Token budgets and compaction rely
 on the usage the server reports; a server that reports none (`-provider
 ollama` asks for it with `stream_options`) leaves them blind.
 
+**Evals replay, so CI can afford them.** An agent eval against a live model
+is slow, costs money, needs a key and gives a different answer every
+time, so it does not run on every commit. WAYNE records a trial once:
+every request the engine sent and every response, in a cassette. Replaying
+it needs no model, and it checks two things at once. The checks grade the
+outcome, as they would live. And each request is compared with the
+recorded one, so any change that alters what the model sees (a system
+prompt, a tool description, a tool's output format, the loop's message
+order) fails at the exact turn it first shows up. That failure is the
+point: either it is a regression, or the change was intended and the
+cassette is recorded again in the same commit, where review sees the diff.
+
+The cassettes in `evals/` were recorded from scripted models, so they test
+the engine, tools and prompts, not a model's skill. Record real ones with
+`wayne-eval -record` against the model you care about, and commit them
+with the baseline.
+
 **Every tool_use gets a tool_result.** Even on cancel. A transcript with an
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
 always resumable with `RunMessages`.
@@ -279,11 +305,37 @@ res, err := engine.Run(ctx, "Do I need an umbrella in Bengaluru?")
 [`example_test.go`](example_test.go) runs the same thing offline against the
 scripted model.
 
+## Evals
+
+```sh
+make eval                                           # replay evals/ against evals/baseline.json, offline
+bin/wayne-eval -cases evals/cases.json              # live, against $WAYNE_PROVIDER / -model
+bin/wayne-eval -cases evals/cases.json -trials 5 -min-pass 0.8 -record evals/cassettes -out evals/baseline.json
+```
+
+A case is a task, the files it starts with, and checks:
+
+```json
+{"name": "write-config", "task": "Create config.yaml with exactly one line: port: 8080",
+ "write": true, "files": {},
+ "checks": [{"file_equals": {"path": "config.yaml", "content": "port: 8080"}},
+            {"called": "write_file"}, {"max_steps": 3},
+            {"judge": "The agent created config.yaml with only that line, and said so."}]}
+```
+
+Checks: `output_contains`, `output_matches`, `file_equals`, `file_contains`,
+`file_missing`, `status`, `called`, `not_called`, `max_steps`, `max_tokens`,
+`judge`. The judge is the trial's own model, so its verdict is recorded and
+replayed with the rest; its tokens are not counted in the case's.
+
 ## Tests
 
 ```sh
 make test    # go vet + go test -race, all offline
+make eval    # the example evals, replayed
 ```
+
+CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
 
 The adapter tests run the real SDK against a fake Messages API server, so
 they check the JSON on the wire: tool schemas, `tool_result` grouping,
@@ -304,4 +356,5 @@ streaming path is what they cover.
    parent's token budget and approvals.
 6. **More providers** (done): an OpenAI-compatible adapter, so Ollama and
    local models plug in.
-7. **Evals**: replay tasks, grade outcomes, catch regressions in CI.
+7. **Evals** (done): record tasks, replay them offline, grade outcomes,
+   compare with a baseline in CI.
