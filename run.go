@@ -14,13 +14,18 @@ import (
 type RunOption func(*runOptions)
 
 type runOptions struct {
-	journal Journal
-	child   *childLink // set when this run is a sub-agent
+	journal  Journal
+	observer Observer
+	child    *childLink // set when this run is a sub-agent
 }
 
 // WithJournal records the run in j, so Resume can continue it after a
 // crash or a cancel.
 func WithJournal(j Journal) RunOption { return func(o *runOptions) { o.journal = j } }
+
+// WithObserver sends this run's events to obs as well as to the engine's
+// Observer.
+func WithObserver(obs Observer) RunOption { return func(o *runOptions) { o.observer = obs } }
 
 // Run starts a new conversation with task as the first user message.
 func (e *Engine) Run(ctx context.Context, task string, opts ...RunOption) (*Result, error) {
@@ -78,7 +83,7 @@ func (e *Engine) newRun(opts []RunOption) *run {
 	}
 	r := &run{
 		Engine:    e,
-		em:        &emitter{obs: e.cfg.Observer},
+		em:        &emitter{obs: Observers(e.cfg.Observer, o.observer)},
 		journal:   o.journal,
 		maxTokens: e.cfg.MaxTokens,
 		start:     time.Now(),
@@ -86,7 +91,7 @@ func (e *Engine) newRun(opts []RunOption) *run {
 	}
 	if c := o.child; c != nil {
 		r.agent, r.depth, r.inherited, r.tokenCap = c.path, c.depth, c.approver, c.tokenCap
-		r.em = &emitter{obs: Observers(e.cfg.Observer, c.forward), agent: c.path}
+		r.em = &emitter{obs: Observers(e.cfg.Observer, o.observer, c.forward), agent: c.path}
 	}
 	return r
 }

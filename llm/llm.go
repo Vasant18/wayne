@@ -104,10 +104,10 @@ type ToolSpec struct {
 
 // Request is everything the model needs for one turn.
 type Request struct {
-	System    string
-	Messages  []Message
-	Tools     []ToolSpec
-	MaxTokens int
+	System    string     `json:"system,omitempty"`
+	Messages  []Message  `json:"messages"`
+	Tools     []ToolSpec `json:"tools,omitempty"`
+	MaxTokens int        `json:"max_tokens"`
 }
 
 // StopReason says why the model stopped generating.
@@ -148,14 +148,14 @@ func (u Usage) Total() int {
 
 // Response is one model turn.
 type Response struct {
-	Message    Message
-	StopReason StopReason
-	Usage      Usage
+	Message    Message    `json:"message"`
+	StopReason StopReason `json:"stop_reason"`
+	Usage      Usage      `json:"usage"`
 	// RefusalCategory is set when StopReason is StopRefusal and the provider
 	// says why.
-	RefusalCategory string
+	RefusalCategory string `json:"refusal_category,omitempty"`
 	// ID is the provider's id for this response, for support tickets.
-	ID string
+	ID string `json:"id,omitempty"`
 }
 
 // Model generates one turn. Implementations retry transient failures
