@@ -167,3 +167,88 @@ func TestWriteOverSymlinkReplacesTheLink(t *testing.T) {
 		t.Errorf("the symlink target was overwritten: %q", got)
 	}
 }
+
+func TestDeleteFile(t *testing.T) {
+	w, dir := workspace(t)
+	del := byName(w.ChangeTools(), "delete_file")
+	if info := del.Info(); !info.NeedsApproval || info.ReadOnly || !info.Idempotent {
+		t.Errorf("delete_file: %+v", info)
+	}
+	if out, err := call(t, del, map[string]string{"path": "main.go"}); err != nil || out != "deleted main.go" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if out, err := call(t, del, map[string]string{"path": "docs"}); err != nil || out != "deleted the directory docs" {
+		t.Fatalf("%q %v", out, err)
+	}
+	for _, p := range []string{"main.go", "docs"} {
+		if _, err := os.Lstat(filepath.Join(dir, p)); !os.IsNotExist(err) {
+			t.Errorf("%s still there", p)
+		}
+	}
+	if out, err := call(t, del, map[string]string{"path": "main.go"}); err != nil || out != "main.go does not exist" {
+		t.Errorf("deleting twice: %q %v", out, err)
+	}
+	for _, p := range []string{"", ".", "docs/../.."} {
+		if _, err := call(t, del, map[string]string{"path": p}); err == nil {
+			t.Errorf("deleted %q", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "blob.bin")); err != nil {
+		t.Error("the workspace was deleted")
+	}
+}
+
+func TestDeleteStaysInTheWorkspace(t *testing.T) {
+	w, dir := workspace(t)
+	outside := t.TempDir()
+	keep := filepath.Join(outside, "keep.txt")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "up")); err != nil {
+		t.Fatal(err)
+	}
+	del := byName(w.ChangeTools(), "delete_file")
+	for _, p := range []string{"../" + filepath.Base(dir), outside, "up/keep.txt"} {
+		if _, err := call(t, del, map[string]string{"path": p}); err == nil {
+			t.Errorf("delete %q escaped the workspace", p)
+		}
+	}
+	// Deleting the link removes the link, not what it points to.
+	if _, err := call(t, del, map[string]string{"path": "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("a file outside the workspace was deleted: %v", err)
+	}
+}
+
+func TestMoveFile(t *testing.T) {
+	w, dir := workspace(t)
+	mv := byName(w.ChangeTools(), "move_file")
+	if info := mv.Info(); !info.NeedsApproval || info.ReadOnly || info.Idempotent {
+		t.Errorf("move_file: %+v", info)
+	}
+	if out, err := call(t, mv, map[string]string{"from": "docs/notes.md", "to": "archive/2026/notes.md"}); err != nil || out != "moved docs/notes.md to archive/2026/notes.md" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "archive/2026/notes.md")); !strings.HasPrefix(string(got), "# Notes") {
+		t.Errorf("moved file holds %q", got)
+	}
+	if _, err := call(t, mv, map[string]string{"from": "main.go", "to": "blob.bin"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("moved over an existing file: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "blob.bin")); !strings.HasPrefix(string(got), "abc") {
+		t.Error("blob.bin was replaced")
+	}
+	for _, in := range []map[string]string{
+		{"from": "main.go", "to": "../main.go"},
+		{"from": "../x", "to": "x"},
+		{"from": ".", "to": "elsewhere"},
+		{"from": "missing", "to": "x"},
+	} {
+		if _, err := call(t, mv, in); err == nil {
+			t.Errorf("moved %v", in)
+		}
+	}
+}

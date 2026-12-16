@@ -59,6 +59,12 @@ func (w *Workspace) ReadTools() []tool.Tool {
 // WriteTool is write_file. It needs approval on every call.
 func (w *Workspace) WriteTool() tool.Tool { return w.writeFile() }
 
+// ChangeTools are write_file, delete_file and move_file. Each needs
+// approval on every call.
+func (w *Workspace) ChangeTools() []tool.Tool {
+	return []tool.Tool{w.writeFile(), w.deleteFile(), w.moveFile()}
+}
+
 // clean turns a model-supplied path into a slash-separated path relative to
 // the root. os.Root would refuse an escape anyway; this just gives the
 // model an error message it can act on.
@@ -283,6 +289,74 @@ func (w *Workspace) writeFile() tool.Tool {
 		}
 		return fmt.Sprintf("wrote %d bytes to %s", len(in.Content), p), nil
 	}, tool.NeedsApproval(), tool.Idempotent()) // the whole file is replaced, so writing twice ends the same
+}
+
+type deleteInput struct {
+	Path string `json:"path" desc:"File or directory relative to the workspace. A directory is deleted with everything in it."`
+}
+
+func (w *Workspace) deleteFile() tool.Tool {
+	return tool.New("delete_file", "Delete a file, or a directory and everything in it.", func(_ context.Context, in deleteInput) (string, error) {
+		p, err := clean(in.Path)
+		if err != nil {
+			return "", err
+		}
+		if p == "." {
+			return "", errors.New("will not delete the whole workspace")
+		}
+		// A symlink is removed itself; what it points to is left alone.
+		info, err := w.root.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Sprintf("%s does not exist", p), nil
+		}
+		if err != nil {
+			return "", relErr(err)
+		}
+		if err := w.root.RemoveAll(p); err != nil {
+			return "", relErr(err)
+		}
+		if info.IsDir() {
+			return fmt.Sprintf("deleted the directory %s", p), nil
+		}
+		return fmt.Sprintf("deleted %s", p), nil
+	}, tool.NeedsApproval(), tool.Idempotent()) // deleting twice ends the same
+}
+
+type moveInput struct {
+	From string `json:"from" desc:"File or directory relative to the workspace."`
+	To   string `json:"to" desc:"New path relative to the workspace. It must not exist; parent directories are created."`
+}
+
+func (w *Workspace) moveFile() tool.Tool {
+	return tool.New("move_file", "Move or rename a file or directory.", func(_ context.Context, in moveInput) (string, error) {
+		from, err := clean(in.From)
+		if err != nil {
+			return "", err
+		}
+		to, err := clean(in.To)
+		if err != nil {
+			return "", err
+		}
+		if from == "." || to == "." {
+			return "", errors.New("will not move the whole workspace")
+		}
+		if _, err := w.root.Lstat(from); err != nil {
+			return "", relErr(err)
+		}
+		// Rename would replace an existing file without a word.
+		if _, err := w.root.Lstat(to); err == nil {
+			return "", fmt.Errorf("%s already exists", to)
+		}
+		if dir := path.Dir(to); dir != "." {
+			if err := w.root.MkdirAll(dir, 0o755); err != nil {
+				return "", relErr(err)
+			}
+		}
+		if err := w.root.Rename(from, to); err != nil {
+			return "", relErr(err)
+		}
+		return fmt.Sprintf("moved %s to %s", from, to), nil
+	}, tool.NeedsApproval())
 }
 
 // atomicWrite writes to a temp file, then renames it over p: a crash or a

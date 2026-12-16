@@ -20,7 +20,7 @@ deletes things, and a run you need to explain afterwards.
 | [`llm/scripted`](llm/scripted) | A fake model that replays turns. Every engine test runs offline with it. |
 | [`tool`](tool) | Typed tools: a Go struct becomes the JSON Schema, and input is checked against that schema before your function runs. |
 | [`wayne`](.) | The engine: loop, budgets, parallel tool dispatch, approvals, timeouts, events. |
-| [`tools/files`](tools/files) | list, read, search and write inside one directory, enforced by `os.Root`. |
+| [`tools/files`](tools/files) | list, read, search, write, delete and move inside one directory, enforced by `os.Root`. |
 | [`journal`](journal) | The run journal on disk: one CRC-checked line per record, fsynced, repaired after a torn write. |
 | [`mcp`](mcp) | MCP client: tools from any MCP server, over stdio or Streamable HTTP, on both the 2026 stateless protocol and the older handshake. |
 | [`eval`](eval) | Evals: cases, checks, an LLM judge, reports, baseline comparison, and cassettes that record a trial's model calls and replay them offline. |
