@@ -1,0 +1,35 @@
+@startuml loop
+title The loop
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+start
+:a task;
+repeat
+  if (within the step, token and time budgets?) then (no)
+    :stop: the budget ran out;
+    stop
+  endif
+  :a model turn, streamed to the observer;
+  switch (stop reason)
+  case (end_turn)
+    :done: the answer;
+    stop
+  case (tool_use)
+    :run the tools: read-only ones in parallel,
+    any other alone and in order;
+    :append the results, errors included;
+  case (max_tokens)
+    :drop the half turn, never run it,
+    and ask again with twice the room;
+  case (refusal)
+    :stop, and run nothing;
+    stop
+  case (pause_turn)
+    :send it back as it is;
+  endswitch
+  if (past CompactAt tokens?) then (yes)
+    :summarise the run, and restart
+    from the task and the summary;
+  endif
+repeat while (the run goes on)
+@enduml

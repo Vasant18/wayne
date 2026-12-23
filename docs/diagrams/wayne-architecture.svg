@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1080" viewBox="0 0 1640 1080">
+<rect width="1640" height="1080" fill="#1e1e1e"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect x="40" y="130" width="340" height="700" rx="14" fill="#e8a23d" fill-opacity="0.08" stroke="#e8a23d" stroke-width="1"/>
+<rect x="540" y="130" width="520" height="860" rx="14" fill="#4aa3df" fill-opacity="0.08" stroke="#4aa3df" stroke-width="1"/>
+<rect x="1220" y="130" width="380" height="360" rx="14" fill="#b48ad8" fill-opacity="0.08" stroke="#b48ad8" stroke-width="1"/>
+<rect x="1220" y="560" width="380" height="430" rx="14" fill="#5fbf8f" fill-opacity="0.08" stroke="#5fbf8f" stroke-width="1"/>
+<rect x="70" y="190" width="280" height="120" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="70" y="360" width="280" height="100" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="70" y="510" width="280" height="120" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="70" y="680" width="280" height="100" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="570" y="190" width="460" height="141" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="570" y="380" width="460" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="570" y="550" width="460" height="100" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="570" y="700" width="460" height="120" rx="14" fill="#262626" stroke="#c9ccd1" stroke-width="2"/>
+<rect x="570" y="870" width="460" height="100" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="1250" y="190" width="320" height="100" rx="14" fill="#262626" stroke="#b48ad8" stroke-width="2"/>
+<rect x="1250" y="340" width="320" height="120" rx="14" fill="#262626" stroke="#b48ad8" stroke-width="2"/>
+<rect x="1250" y="620" width="320" height="100" rx="14" fill="#262626" stroke="#5fbf8f" stroke-width="2"/>
+<rect x="1250" y="770" width="320" height="120" rx="14" fill="#262626" stroke="#5fbf8f" stroke-width="2"/>
+<text x="40" y="62.0" font-family="Helvetica, Arial, sans-serif" font-size="28" fill="#f2f2f2">WAYNE</text>
+<text x="40" y="93.0" font-family="Helvetica, Arial, sans-serif" font-size="15" fill="#9aa0a6">Agent execution infrastructure: the model's loop, run safely, durably and explainably</text>
+<text x="56" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#e8a23d">WHAT RUNS IT</text>
+<text x="556" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#4aa3df">THE ENGINE</text>
+<text x="1236" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#b48ad8">MODELS: llm</text>
+<text x="1236" y="584.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#5fbf8f">TOOLS: tool</text>
+<text x="86" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">wayne</text>
+<text x="86" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">A task on a directory, a</text>
+<text x="86" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">live log, approvals by</text>
+<text x="86" y="292.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">code, a JSONL trace</text>
+<text x="86" y="392.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">As a library</text>
+<text x="86" y="420.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">wayne.New(Config)</text>
+<text x="86" y="441.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">and engine.Run(task)</text>
+<text x="86" y="542.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">wayne-eval</text>
+<text x="86" y="570.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Cases, checks, a judge;</text>
+<text x="86" y="591.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">cassettes replayed offline</text>
+<text x="86" y="612.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">against a baseline</text>
+<text x="86" y="712.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Rewind, VEIL</text>
+<text x="86" y="740.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">wrap its tools, sit</text>
+<text x="86" y="761.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">in front of its model</text>
+<text x="586" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">The loop</text>
+<text x="586" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Budgets, then a model turn; by its stop</text>
+<text x="586" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">reason: done, run tools, ask again with</text>
+<text x="586" y="292.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">more room, or stop; results appended</text>
+<text x="586" y="313.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">to an append-only transcript</text>
+<text x="586" y="412.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Dispatch</text>
+<text x="586" y="440.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Read-only calls in parallel, any other a</text>
+<text x="586" y="461.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">barrier; timeouts, panics and bad input</text>
+<text x="586" y="482.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">become results the model can read</text>
+<text x="586" y="582.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Approvals</text>
+<text x="586" y="610.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">A tool that needs one asks the Approver;</text>
+<text x="586" y="631.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">with none, it is denied</text>
+<text x="586" y="732.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Journal</text>
+<text x="586" y="760.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Every step written before it takes</text>
+<text x="586" y="781.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">effect; Resume carries on after a crash,</text>
+<text x="586" y="802.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">never repeating a side effect</text>
+<text x="586" y="902.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Compaction, sub-agents</text>
+<text x="586" y="930.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Long runs restart from a summary; a</text>
+<text x="586" y="951.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">tool can run another engine</text>
+<text x="1266" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Anthropic</text>
+<text x="1266" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">the official SDK, prompt</text>
+<text x="1266" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">caching, streamed turns</text>
+<text x="1266" y="372.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">OpenAI-compatible</text>
+<text x="1266" y="400.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Chat Completions: OpenAI,</text>
+<text x="1266" y="421.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Ollama, vLLM, llama.cpp;</text>
+<text x="1266" y="442.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">scripted, for tests</text>
+<text x="1266" y="652.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Typed tools</text>
+<text x="1266" y="680.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">a Go struct is the schema;</text>
+<text x="1266" y="701.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">files inside os.Root</text>
+<text x="1266" y="802.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">MCP servers</text>
+<text x="1266" y="830.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">over stdio or HTTP, both</text>
+<text x="1266" y="851.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">protocol eras; their claims</text>
+<text x="1266" y="872.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">to read only not trusted</text>
+<path d="M350.0,250.0 L570.0,250.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="412" y="235.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">a task</text>
+<path d="M350.0,410.0 L434.0,410.0 L441.9,409.3 L448.4,407.1 L453.5,403.5 L457.1,398.4 L459.3,391.9 L460.0,384.0 L460.0,316.0 L460.7,308.1 L462.9,301.6 L466.5,296.5 L471.6,292.9 L478.1,290.7 L486.0,290.0 L570.0,290.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M350.0,570.0 L454.0,570.0 L461.9,569.3 L468.4,567.1 L473.5,563.5 L477.1,558.4 L479.3,551.9 L480.0,544.0 L480.0,336.0 L480.7,328.1 L482.9,321.6 L486.5,316.5 L491.6,312.9 L498.1,310.7 L506.0,310.0 L570.0,310.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1030.0,240.0 L1250.0,240.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="1080" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">llm.Request</text>
+<path d="M1030.0,290.0 L1114.0,290.0 L1121.9,290.7 L1128.4,292.9 L1133.5,296.5 L1137.1,301.6 L1139.3,308.1 L1140.0,316.0 L1140.0,374.0 L1140.7,381.9 L1142.9,388.4 L1146.5,393.5 L1151.6,397.1 L1158.1,399.3 L1166.0,400.0 L1250.0,400.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M800.0,331.0 L800.0,380.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M800.0,500.0 L800.0,550.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1030.0,440.0 L1134.0,440.0 L1141.9,440.7 L1148.4,442.9 L1153.5,446.5 L1157.1,451.6 L1159.3,458.1 L1160.0,466.0 L1160.0,644.0 L1160.7,651.9 L1162.9,658.4 L1166.5,663.5 L1171.6,667.1 L1178.1,669.3 L1186.0,670.0 L1250.0,670.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="1172" y="573.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">calls</text>
+<path d="M1030.0,470.0 L1114.0,470.0 L1121.9,470.7 L1128.4,472.9 L1133.5,476.5 L1137.1,481.6 L1139.3,488.1 L1140.0,496.0 L1140.0,804.0 L1140.7,811.9 L1142.9,818.4 L1146.5,823.5 L1151.6,827.1 L1158.1,829.3 L1166.0,830.0 L1250.0,830.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M800.0,650.0 L800.0,700.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+</svg>

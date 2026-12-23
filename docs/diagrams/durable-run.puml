@@ -1,0 +1,22 @@
+@startuml durable-run
+title A durable run: journaled before it acts, resumed after a crash
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+participant "Engine" as E
+participant "Journal" as J
+participant "Model" as M
+participant "Tool" as T
+
+E -> J : run started (the task)
+E -> M : a turn
+M --> E : tool_use: charge_card
+E -> J : the turn
+E -> J : call_started (runID/toolUseID)
+E -> T : charge_card
+note over E, T : the process dies here
+== later: Resume ==
+E -> J : read it back; a torn last line is cut off
+E -> E : charge_card started, never finished:\nits effect is unknown
+E -> M : the result: interrupted, check before\ndoing it again (not run again)
+note right of E : a read-only or idempotent tool is run again,\nwith the same call key; a finished one's\njournaled result is reused
+@enduml
