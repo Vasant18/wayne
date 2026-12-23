@@ -9,6 +9,24 @@ is about running it safely: a model that never stops, a tool that hangs or
 panics, a turn that gets cut off halfway through a tool call, a tool that
 deletes things, and a run you need to explain afterwards.
 
+## Architecture
+
+![WAYNE's architecture](docs/diagrams/wayne-architecture.svg)
+
+The engine runs the loop below. It speaks only its own `llm` types, so a model
+is an adapter, and every behaviour in the table further down is tested offline
+against a scripted model. Tools are typed Go functions or come from MCP servers;
+every step is journaled before it takes effect, so a crashed run resumes without
+repeating a side effect.
+
+| | |
+|---|---|
+| [The packages, and what uses what](docs/diagrams/components.svg) | ![](docs/diagrams/components.svg) |
+| [A durable run: journaled before it acts, resumed after a crash](docs/diagrams/durable-run.svg) | ![](docs/diagrams/durable-run.svg) |
+
+The PlantUML sources and the Excalidraw file are beside the renders in
+[docs/diagrams](docs/diagrams).
+
 ## Layout
 
 | Package | What it is |
@@ -30,17 +48,7 @@ deletes things, and a run you need to explain afterwards.
 
 ## The loop
 
-```
-          ┌──────────────────────────────────────────────┐
-          │                                              │
-task ──▶ budgets ok? ──▶ model turn ──▶ stop reason? ────┤
-             │ no                          │             │
-             ▼                             ├─ end_turn ──▶ done
-        step/token/time                    ├─ tool_use ──▶ run tools ──▶ append results
-           budget                          ├─ max_tokens ─▶ drop turn, retry with 2× room
-                                           ├─ refusal ───▶ stop, run nothing
-                                           └─ pause_turn ▶ send it back as-is
-```
+![The loop](docs/diagrams/loop.svg)
 
 ## What can go wrong, and what WAYNE does
 
@@ -343,18 +351,14 @@ thinking signatures, cache control, effort, and server-sent event streams.
 The CLI tests replay the same canned replies as SSE, so the default
 streaming path is what they cover.
 
-## Roadmap
+## Parts
 
-1. **Run engine** (done): loop, budgets, tools, approvals, events, CLI.
-2. **Streaming and context management** (done): stream turns to the
-   observer, guard streamed tool input, compact long runs into a summary.
-3. **Durable runs** (done): a write-ahead journal, resume after a crash,
-   idempotency keys, and no repeated side effects.
-4. **MCP client** (done): tools from any MCP server, stdio or Streamable
-   HTTP, 2026 stateless protocol and the 2025 handshake.
-5. **Sub-agents** (done): a tool that runs another engine, bound by its
-   parent's token budget and approvals.
-6. **More providers** (done): an OpenAI-compatible adapter, so Ollama and
-   local models plug in.
-7. **Evals** (done): record tasks, replay them offline, grade outcomes,
-   compare with a baseline in CI.
+| Part | Status | What it is |
+|---|---|---|
+| Run engine | done | loop, budgets, tools, approvals, events, CLI. |
+| Streaming and context management | done | stream turns to the observer, guard streamed tool input, compact long runs into a summary. |
+| Durable runs | done | a write-ahead journal, resume after a crash, idempotency keys, and no repeated side effects. |
+| MCP client | done | tools from any MCP server, stdio or Streamable HTTP, 2026 stateless protocol and the 2025 handshake. |
+| Sub-agents | done | a tool that runs another engine, bound by its parent's token budget and approvals. |
+| More providers | done | an OpenAI-compatible adapter, so Ollama and local models plug in. |
+| Evals | done | record tasks, replay them offline, grade outcomes, compare with a baseline in CI. |
