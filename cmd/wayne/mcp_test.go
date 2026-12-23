@@ -62,7 +62,7 @@ func TestMCPToolsAskFirst(t *testing.T) {
 
 	for _, answer := range []string{"y\n", "q7w2\n"} {
 		withFakeAPI(t,
-			reply("tool_use", `{"type":"tool_use","id":"t1","name":"hi__greet","input":{"who":"Vessey"}}`),
+			reply("tool_use", `{"type":"tool_use","id":"t1","name":"hi__greet","input":{"who":"Alice"}}`),
 			reply("end_turn", `{"type":"text","text":"done"}`),
 		)
 		var out, errOut bytes.Buffer
@@ -73,7 +73,7 @@ func TestMCPToolsAskFirst(t *testing.T) {
 		if !strings.Contains(log, "· mcp hi: 1 tools · protocol 2026-07-28 · greeter\\u001b[2J 1.0") {
 			t.Errorf("no server line, or the server name was not escaped:\n%s", log)
 		}
-		if !strings.Contains(log, "hi__greet wants to run") || !strings.Contains(log, "| Vessey") {
+		if !strings.Contains(log, "hi__greet wants to run") || !strings.Contains(log, "| Alice") {
 			t.Errorf("no approval prompt:\n%s", log)
 		}
 	}
