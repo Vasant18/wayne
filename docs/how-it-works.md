@@ -1,6 +1,6 @@
 # How Wayne works
 
-The detail behind the [README](../README.md): the packages, every failure and what Wayne does about it, the design choices, the command line and its flags, evals and tests.
+The detail behind the [README](../README.md): the packages, every failure and what WAYNE does about it, and the design choices. For settings see [configure.md](configure.md), for running it [deploy.md](deploy.md) and [operate.md](operate.md).
 
 ## Layout
 
@@ -23,7 +23,11 @@ The detail behind the [README](../README.md): the packages, every failure and wh
 
 ## The loop
 
-![The loop](diagrams/loop.svg)
+![The loop](diagrams/the-loop.png)
+
+What survives a crash, record by record:
+
+![After a crash](diagrams/after-a-crash.png)
 
 ## What can go wrong, and what WAYNE does
 
@@ -199,117 +203,13 @@ with the baseline.
 unanswered call cannot be sent to the API again, so `Result.Transcript` is
 always resumable with `RunMessages`.
 
-## Quick start
+## Using it
 
-```sh
-make build
-export ANTHROPIC_API_KEY=...
-
-bin/wayne -dir ~/code/project "how are requests routed? cite files"
-bin/wayne -dir . -write "add a section on configuration to README.md"
-bin/wayne -trace run.jsonl -v "find every TODO and group them by package"
-
-bin/wayne -journal run.wal -write "split config.go into one file per section"
-# ... the laptop dies, or you press Ctrl-C ...
-bin/wayne -resume run.wal -write
-
-bin/wayne -mcp servers.json "list the open issues labelled bug"
-bin/wayne -explore "which packages read the config, and how?"
-
-bin/wayne -provider ollama -model qwen3 "what does main.go do?"
-bin/wayne -provider openai -model gpt-5 "find the slowest test"   # OPENAI_API_KEY
-bin/wayne -provider ollama -base-url http://gpu-box:8000/v1 -model llama-4 "..."  # vLLM, llama.cpp, LM Studio
-```
-
-`-explore` adds a read-only sub-agent the agent can hand wide searches to,
-several at once.
-
-`-mcp` takes the `mcpServers` file other MCP clients use, plus two
-WAYNE fields: `trust` and `tools` (an allowlist of the server's tool names).
-
-```json
-{"mcpServers": {
-  "github": {"command": "github-mcp-server", "args": ["stdio"],
-             "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"},
-             "tools": ["list_issues", "get_issue"]},
-  "docs":   {"type": "http", "url": "https://docs.example.com/mcp",
-             "headers": {"Authorization": "Bearer ${DOCS_TOKEN}"},
-             "trust": true}
-}}
-```
-
-`${VAR}` and `${VAR:-default}` come from your environment, and a missing
-one is an error. Server stderr is shown with `-v`.
-
-| Flag | Default | |
-|---|---|---|
-| `-dir` | `.` | workspace the agent can see |
-| `-write` | off | add `write_file`; every write shows its full input and asks you to type a random 4-character code |
-| `-yes` | off | approve writes without asking |
-| `-provider` | `$WAYNE_PROVIDER` or `anthropic` | `anthropic`, `openai`, or `ollama` for any OpenAI-compatible server |
-| `-model` | `$WAYNE_MODEL`, else `claude-opus-5` for anthropic | required for `openai` and `ollama` |
-| `-base-url` | provider default | API root; `ollama` defaults to `http://localhost:11434/v1` |
-| `-effort` | API default | `low` … `max` |
-| `-max-steps`, `-max-tokens`, `-timeout` | 25, none, 10m | the run's budget |
-| `-trace` | none | JSONL file, one event per line |
-| `-stream` | on | print the model's text as it is written |
-| `-compact-at` | 200000 | summarize into a fresh context past this many tokens; 0 never |
-| `-journal` | none | record the run in this file so it can be resumed |
-| `-resume` | none | continue the run in this file; pass the same `-dir`, `-write` and `-mcp` |
-| `-mcp` | none | JSON file of MCP servers whose tools the agent gets |
-| `-explore` | off | add `explore`, a read-only sub-agent for wide searches (15 steps, 5 minutes) |
-
-When `ANTHROPIC_BASE_URL` or `-base-url` is set, the anthropic provider leaves `eager_input_streaming`
-off, because gateways in front of the API may reject the field.
-
-Exit codes: 0 answered, 1 failed or canceled, 2 usage, 3 stopped by a budget,
-a refusal or truncation.
-
-## As a library
-
-```go
-weather := tool.New("weather", "Current weather for a city.",
-    func(ctx context.Context, in struct {
-        City string `json:"city" desc:"City name"`
-    }) (string, error) {
-        return lookup(ctx, in.City)
-    }, tool.ReadOnly())
-
-tools, _ := tool.NewRegistry(weather)
-engine, _ := wayne.New(wayne.Config{
-    Model:    anthropic.New(anthropic.Config{}),
-    Tools:    tools,
-    Budget:   wayne.Budget{MaxSteps: 10, MaxDuration: time.Minute},
-    Observer: wayne.JSONL(os.Stderr),
-})
-res, err := engine.Run(ctx, "Do I need an umbrella in Bengaluru?")
-```
-
-[`example_test.go`](../example_test.go) runs the same thing offline against the
-scripted model.
-
-## Evals
-
-```sh
-make eval                                           # replay evals/ against evals/baseline.json, offline
-bin/wayne-eval -cases evals/cases.json              # live, against $WAYNE_PROVIDER / -model
-bin/wayne-eval -cases evals/cases.json -trials 5 -min-pass 0.8 -record evals/cassettes -out evals/baseline.json
-```
-
-A case is a task, the files it starts with, and checks:
-
-```json
-{"name": "write-config", "task": "Create config.yaml with exactly one line: port: 8080",
- "write": true, "files": {},
- "checks": [{"file_equals": {"path": "config.yaml", "content": "port: 8080"}},
-            {"called": "write_file"}, {"max_steps": 3},
-            {"judge": "The agent created config.yaml with only that line, and said so."}]}
-```
-
-Checks: `output_contains`, `output_matches`, `file_equals`, `file_contains`,
-`file_missing`, `status`, `called`, `not_called`, `max_steps`, `max_tokens`,
-`judge`. The judge is the trial's own model, so its verdict is recorded and
-replayed with the rest; its tokens are not counted in the case's.
+The command line, the library settings and the MCP file are in
+[configure.md](configure.md). Evals are in [operate.md](operate.md#evals-in-ci).
+[`examples/`](../examples) has three runnable programs that need no model: a
+support agent with approvals, a run that is killed and resumed, and a small
+HTTP service.
 
 ## Tests
 
