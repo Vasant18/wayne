@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1592" height="691" viewBox="4 50 1592 691" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="50" width="1592" height="691" fill="#1e1e1e"/>
+<rect x="40" y="100" width="1250" height="330" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="40" y="86" width="138.65625" height="28" fill="#ff8a1f"/>
+<text x="51" y="105" font-size="14" font-weight="600" fill="#1e1e1e">One run: the loop</text>
+<rect x="40" y="490" width="1250" height="215" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="40" y="476" width="169.03125" height="28" fill="#4da3f0"/>
+<text x="51" y="495" font-size="14" font-weight="600" fill="#10202e">Around every tool call</text>
+<text x="1344" y="118" font-size="14" fill="#a3a3aa">Limits on every run</text>
+<rect x="1340" y="130" width="220" height="225" fill="#181818" stroke="#4a4a4e" stroke-width="1.2"/>
+<rect x="1350" y="142" width="200" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1362" y="162" font-size="13" fill="#ececec">MaxSteps (default 25)</text>
+<rect x="1350" y="179" width="200" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1362" y="199" font-size="13" fill="#ececec">MaxTokens</text>
+<rect x="1350" y="216" width="200" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1362" y="236" font-size="13" fill="#ececec">MaxDuration</text>
+<rect x="1350" y="253" width="200" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1362" y="273" font-size="13" fill="#ececec">tool timeout</text>
+<rect x="1350" y="290" width="200" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1362" y="310" font-size="13" fill="#ececec">tool output cap</text>
+<rect x="80" y="175" width="180" height="118" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="94" y="203.0" font-size="15" font-weight="600" fill="#ececec">Task</text>
+<text x="94" y="227.0" font-size="12" fill="#a3a3aa">the first user message,</text>
+<text x="94" y="243.0" font-size="12" fill="#a3a3aa">or a saved transcript</text>
+<rect x="330" y="175" width="180" height="118" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="344" y="203.0" font-size="15" font-weight="600" fill="#ececec">Ask the model</text>
+<text x="344" y="227.0" font-size="12" fill="#a3a3aa">one turn, streamed;</text>
+<text x="344" y="243.0" font-size="12" fill="#a3a3aa">cut off? asked again</text>
+<text x="344" y="259.0" font-size="12" fill="#a3a3aa">with a bigger cap</text>
+<rect x="580" y="175" width="180" height="118" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="594" y="203.0" font-size="15" font-weight="600" fill="#ececec">Model answers</text>
+<text x="594" y="227.0" font-size="12" fill="#a3a3aa">text, tool calls,</text>
+<text x="594" y="243.0" font-size="12" fill="#a3a3aa">or a refusal</text>
+<rect x="830" y="175" width="180" height="118" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
+<text x="844" y="203.0" font-size="15" font-weight="600" fill="#ececec">Run the tools</text>
+<text x="844" y="227.0" font-size="12" fill="#a3a3aa">read-only ones in parallel,</text>
+<text x="844" y="243.0" font-size="12" fill="#a3a3aa">the rest one at a time</text>
+<rect x="1080" y="175" width="180" height="118" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1094" y="203.0" font-size="15" font-weight="600" fill="#ececec">Add the results</text>
+<text x="1094" y="227.0" font-size="12" fill="#a3a3aa">every call gets a result,</text>
+<text x="1094" y="243.0" font-size="12" fill="#a3a3aa">errors included</text>
+<rect x="580" y="335" width="180" height="84" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="594" y="363.0" font-size="15" font-weight="600" fill="#ececec">Done</text>
+<text x="594" y="387.0" font-size="12" fill="#a3a3aa">the final answer</text>
+<rect x="830" y="335" width="180" height="84" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
+<text x="844" y="363.0" font-size="15" font-weight="600" fill="#ececec">Stopped by a limit</text>
+<text x="844" y="387.0" font-size="12" fill="#a3a3aa">steps · tokens · time ·</text>
+<text x="844" y="403.0" font-size="12" fill="#a3a3aa">refusal</text>
+<rect x="1080" y="335" width="180" height="84" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1094" y="363.0" font-size="15" font-weight="600" fill="#ececec">Summarize</text>
+<text x="1094" y="387.0" font-size="12" fill="#a3a3aa">past CompactAt tokens</text>
+<rect x="75" y="560" width="170" height="110" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="89" y="588.0" font-size="15" font-weight="600" fill="#ececec">Needs approval?</text>
+<text x="89" y="612.0" font-size="12" fill="#a3a3aa">NeedsApproval tools and</text>
+<text x="89" y="628.0" font-size="12" fill="#a3a3aa">any untrusted MCP tool</text>
+<rect x="275" y="560" width="170" height="110" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="289" y="588.0" font-size="15" font-weight="600" fill="#ececec">Approver</text>
+<text x="289" y="612.0" font-size="12" fill="#a3a3aa">a person or a policy;</text>
+<text x="289" y="628.0" font-size="12" fill="#a3a3aa">none means denied</text>
+<rect x="475" y="560" width="170" height="110" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="489" y="588.0" font-size="15" font-weight="600" fill="#ececec">Journal: started</text>
+<text x="489" y="612.0" font-size="12" fill="#a3a3aa">written and fsynced</text>
+<text x="489" y="628.0" font-size="12" fill="#a3a3aa">before the tool runs</text>
+<rect x="675" y="560" width="170" height="110" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="689" y="588.0" font-size="15" font-weight="600" fill="#ececec">Run the tool</text>
+<text x="689" y="612.0" font-size="12" fill="#a3a3aa">timeout, panic guard,</text>
+<text x="689" y="628.0" font-size="12" fill="#a3a3aa">a call key for idempotency</text>
+<rect x="875" y="560" width="170" height="110" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="889" y="588.0" font-size="15" font-weight="600" fill="#ececec">Journal: finished</text>
+<text x="889" y="612.0" font-size="12" fill="#a3a3aa">the result, saved before</text>
+<text x="889" y="628.0" font-size="12" fill="#a3a3aa">it joins the transcript</text>
+<rect x="1075" y="560" width="170" height="110" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1089" y="588.0" font-size="15" font-weight="600" fill="#ececec">Result</text>
+<text x="1089" y="612.0" font-size="12" fill="#a3a3aa">output or an error,</text>
+<text x="1089" y="628.0" font-size="12" fill="#a3a3aa">both go back to the model</text>
+<rect x="1340" y="490" width="220" height="99" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
+<text x="1354" y="518.0" font-size="15" font-weight="600" fill="#ececec">At most once</text>
+<text x="1354" y="542.0" font-size="12" fill="#a3a3aa">A call that started but did not finish</text>
+<text x="1354" y="558.0" font-size="12" fill="#a3a3aa">is run again only if it is read-only or</text>
+<text x="1354" y="574.0" font-size="12" fill="#a3a3aa">idempotent.</text>
+<path d="M260,234.0 L330,234.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M330.0,234.0 L321.0,238.1 L321.0,229.9 Z" fill="#9a9aa0"/>
+<path d="M510,234.0 L580,234.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M580.0,234.0 L571.0,238.1 L571.0,229.9 Z" fill="#9a9aa0"/>
+<path d="M760,234.0 L830,234.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M830.0,234.0 L821.0,238.1 L821.0,229.9 Z" fill="#9a9aa0"/>
+<path d="M1010,234.0 L1080,234.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1080.0,234.0 L1071.0,238.1 L1071.0,229.9 Z" fill="#9a9aa0"/>
+<path d="M1170.0,175 L1170.0,154.0 Q1170.0,140 1156.0,140.0 L434.0,140.0 Q420.0,140 420.0,154.0 L420.0,175" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M420.0,175.0 L415.9,166.0 L424.1,166.0 Z" fill="#9a9aa0"/>
+<path d="M670.0,293 L670.0,335" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M670.0,335.0 L666.0,326.0 L674.0,326.0 Z" fill="#9a9aa0"/>
+<path d="M920.0,293 L920.0,335" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M920.0,335.0 L916.0,326.0 L924.0,326.0 Z" fill="#9a9aa0"/>
+<path d="M1170.0,293 L1170.0,335" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1170.0,335.0 L1166.0,326.0 L1174.0,326.0 Z" fill="#9a9aa0"/>
+<path d="M245,615.0 L275,615.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M275.0,615.0 L266.0,619.0 L266.0,611.0 Z" fill="#9a9aa0"/>
+<path d="M445,615.0 L475,615.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M475.0,615.0 L466.0,619.0 L466.0,611.0 Z" fill="#9a9aa0"/>
+<path d="M645,615.0 L675,615.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M675.0,615.0 L666.0,619.0 L666.0,611.0 Z" fill="#9a9aa0"/>
+<path d="M845,615.0 L875,615.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M875.0,615.0 L866.0,619.0 L866.0,611.0 Z" fill="#9a9aa0"/>
+<path d="M1045,615.0 L1075,615.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1075.0,615.0 L1066.0,619.0 L1066.0,611.0 Z" fill="#9a9aa0"/>
+<rect x="776.994140625" y="224.0" width="36.01171875" height="20" fill="#2b2620"/>
+<text x="795.0" y="238.5" font-size="12" text-anchor="middle" fill="#dcdcdf">calls</text>
+<rect x="764.64453125" y="130.0" width="60.7109375" height="20" fill="#2b2620"/>
+<text x="795.0" y="144.5" font-size="12" text-anchor="middle" fill="#dcdcdf">next step</text>
+<rect x="631.9765625" y="304.0" width="76.046875" height="20" fill="#2b2620"/>
+<text x="670.0" y="318.5" font-size="12" text-anchor="middle" fill="#dcdcdf">final answer</text>
+<rect x="903.33203125" y="304.0" width="33.3359375" height="20" fill="#2b2620"/>
+<text x="920.0" y="318.5" font-size="12" text-anchor="middle" fill="#dcdcdf">limit</text>
+<rect x="1142.310546875" y="304.0" width="55.37890625" height="20" fill="#2b2620"/>
+<text x="1170.0" y="318.5" font-size="12" text-anchor="middle" fill="#dcdcdf">long run</text>
+</svg>

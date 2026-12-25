@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1592" height="626" viewBox="4 50 1592 626" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="50" width="1592" height="626" fill="#1e1e1e"/>
+<rect x="40" y="100" width="320" height="540" rx="2" fill="#252526" stroke="#7a7a80" stroke-width="1.6"/>
+<rect x="40" y="86" width="156.609375" height="28" fill="#8a8a90"/>
+<text x="51" y="105" font-size="14" font-weight="600" fill="#1e1e1e">People and systems</text>
+<rect x="440" y="100" width="560" height="540" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="440" y="86" width="178.90234375" height="28" fill="#ff8a1f"/>
+<text x="451" y="105" font-size="14" font-weight="600" fill="#1e1e1e">Your agent service (Go)</text>
+<rect x="1080" y="100" width="480" height="540" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="1080" y="86" width="179.1484375" height="28" fill="#4da3f0"/>
+<text x="1091" y="105" font-size="14" font-weight="600" fill="#10202e">What the agent reaches</text>
+<rect x="70" y="150" width="260" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="178.0" font-size="15" font-weight="600" fill="#ececec">Task source</text>
+<text x="84" y="202.0" font-size="12" fill="#a3a3aa">a ticket system, a queue,</text>
+<text x="84" y="218.0" font-size="12" fill="#a3a3aa">a chat message, an HTTP call</text>
+<rect x="70" y="333.5" width="260" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="361.5" font-size="15" font-weight="600" fill="#ececec">Approver</text>
+<text x="84" y="385.5" font-size="12" fill="#a3a3aa">a person or a policy answers</text>
+<text x="84" y="401.5" font-size="12" fill="#a3a3aa">each risky call: allow or deny</text>
+<rect x="70" y="520.0" width="260" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="548.0" font-size="15" font-weight="600" fill="#ececec">Operator</text>
+<text x="84" y="572.0" font-size="12" fill="#a3a3aa">reads the trace, reruns evals,</text>
+<text x="84" y="588.0" font-size="12" fill="#a3a3aa">resumes a stopped run</text>
+<rect x="480" y="150" width="480" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="494" y="178.0" font-size="15" font-weight="600" fill="#ececec">Your code</text>
+<text x="494" y="202.0" font-size="12" fill="#a3a3aa">builds the tools, sets the budget</text>
+<text x="494" y="218.0" font-size="12" fill="#a3a3aa">and the approver, starts a run</text>
+<rect x="480" y="310" width="480" height="130" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
+<text x="494" y="338.0" font-size="15" font-weight="600" fill="#ececec">WAYNE engine</text>
+<text x="494" y="362.0" font-size="12" fill="#a3a3aa">the loop · budgets · parallel read-only tools</text>
+<text x="494" y="378.0" font-size="12" fill="#a3a3aa">approvals · timeouts · panics become results</text>
+<text x="494" y="394.0" font-size="12" fill="#a3a3aa">events for every step</text>
+<rect x="480" y="520" width="230" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="494" y="548.0" font-size="15" font-weight="600" fill="#ececec">Journal</text>
+<text x="494" y="572.0" font-size="12" fill="#a3a3aa">one CRC-checked line per step</text>
+<text x="494" y="588.0" font-size="12" fill="#a3a3aa">written before it takes effect</text>
+<rect x="730" y="520" width="230" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="744" y="548.0" font-size="15" font-weight="600" fill="#ececec">Trace</text>
+<text x="744" y="572.0" font-size="12" fill="#a3a3aa">JSON lines of every event</text>
+<text x="744" y="588.0" font-size="12" fill="#a3a3aa">for audit and dashboards</text>
+<rect x="1120" y="150" width="400" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1134" y="178.0" font-size="15" font-weight="600" fill="#ececec">Model</text>
+<text x="1134" y="202.0" font-size="12" fill="#a3a3aa">Anthropic, or any OpenAI-compatible</text>
+<text x="1134" y="218.0" font-size="12" fill="#a3a3aa">server: Ollama, vLLM, llama.cpp</text>
+<rect x="1120" y="333.5" width="400" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1134" y="361.5" font-size="15" font-weight="600" fill="#ececec">Your tools</text>
+<text x="1134" y="385.5" font-size="12" fill="#a3a3aa">typed Go functions, one JSON Schema</text>
+<text x="1134" y="401.5" font-size="12" fill="#a3a3aa">each: read-only, idempotent or asks first</text>
+<rect x="1120" y="520" width="400" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1134" y="548.0" font-size="15" font-weight="600" fill="#ececec">MCP servers</text>
+<text x="1134" y="572.0" font-size="12" fill="#a3a3aa">stdio or HTTP, both protocol eras</text>
+<text x="1134" y="588.0" font-size="12" fill="#a3a3aa">untrusted until the config says trust</text>
+<path d="M330,191.5 L480,191.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M480.0,191.5 L471.0,195.6 L471.0,187.4 Z" fill="#9a9aa0"/>
+<path d="M330,375.0 L480,375.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M480.0,375.0 L471.0,379.1 L471.0,370.9 Z" fill="#9a9aa0"/>
+<path d="M720.0,233 L720.0,310" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M720.0,310.0 L716.0,301.0 L724.0,301.0 Z" fill="#9a9aa0"/>
+<path d="M330,561.5 L480,561.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M480.0,561.5 L471.0,565.5 L471.0,557.5 Z" fill="#9a9aa0"/>
+<path d="M600.0,440 L600.0,477.5 Q600.0,480.0 597.5,480.0 L597.5,480.0 Q595.0,480.0 595.0,482.5 L595.0,520" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M595.0,520.0 L591.0,511.0 L599.0,511.0 Z" fill="#9a9aa0"/>
+<path d="M840.0,440 L840.0,477.5 Q840.0,480.0 842.5,480.0 L842.5,480.0 Q845.0,480.0 845.0,482.5 L845.0,520" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M845.0,520.0 L841.0,511.0 L849.0,511.0 Z" fill="#9a9aa0"/>
+<path d="M960,336.0 L1026.0,336.0 Q1040,336.0 1040.0,322.0 L1040.0,205.5 Q1040,191.5 1054.0,191.5 L1120,191.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1120.0,191.5 L1111.0,195.6 L1111.0,187.4 Z" fill="#9a9aa0"/>
+<path d="M960,375.0 L1120,375.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1120.0,375.0 L1111.0,379.1 L1111.0,370.9 Z" fill="#9a9aa0"/>
+<path d="M960,420.5 L1026.0,420.5 Q1040,420.5 1040.0,434.5 L1040.0,547.5 Q1040,561.5 1054.0,561.5 L1120,561.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1120.0,561.5 L1111.0,565.5 L1111.0,557.5 Z" fill="#9a9aa0"/>
+<rect x="387.994140625" y="181.5" width="34.01171875" height="20" fill="#1e1e1e"/>
+<text x="405.0" y="196.0" font-size="12" text-anchor="middle" fill="#dcdcdf">task</text>
+<rect x="367.3046875" y="365.0" width="75.390625" height="20" fill="#1e1e1e"/>
+<text x="405.0" y="379.5" font-size="12" text-anchor="middle" fill="#dcdcdf">allow / deny</text>
+<rect x="705.326171875" y="261.5" width="29.34765625" height="20" fill="#2b2620"/>
+<text x="720.0" y="276.0" font-size="12" text-anchor="middle" fill="#dcdcdf">run</text>
+<rect x="378.990234375" y="551.5" width="52.01953125" height="20" fill="#1e1e1e"/>
+<text x="405.0" y="566.0" font-size="12" text-anchor="middle" fill="#dcdcdf">resume</text>
+<rect x="569.994140625" y="450.0" width="60.01171875" height="20" fill="#2b2620"/>
+<text x="600.0" y="464.5" font-size="12" text-anchor="middle" fill="#dcdcdf">write first</text>
+<rect x="816.318359375" y="450.0" width="47.36328125" height="20" fill="#2b2620"/>
+<text x="840.0" y="464.5" font-size="12" text-anchor="middle" fill="#dcdcdf">events</text>
+<rect x="1020.658203125" y="253.75" width="38.68359375" height="20" fill="#1e1e1e"/>
+<text x="1040.0" y="268.25" font-size="12" text-anchor="middle" fill="#dcdcdf">turns</text>
+<rect x="1021.994140625" y="365.0" width="36.01171875" height="20" fill="#1e1e1e"/>
+<text x="1040.0" y="379.5" font-size="12" text-anchor="middle" fill="#dcdcdf">calls</text>
+<rect x="1010.6484375" y="481.0" width="58.703125" height="20" fill="#1e1e1e"/>
+<text x="1040.0" y="495.5" font-size="12" text-anchor="middle" fill="#dcdcdf">tool calls</text>
+</svg>

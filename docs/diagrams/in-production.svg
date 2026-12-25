@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1592" height="706" viewBox="4 50 1592 706" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="50" width="1592" height="706" fill="#1e1e1e"/>
+<rect x="40" y="100" width="340" height="430" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="40" y="86" width="146.2421875" height="28" fill="#ff8a1f"/>
+<text x="51" y="105" font-size="14" font-weight="600" fill="#1e1e1e">Your agent service</text>
+<rect x="520" y="100" width="400" height="430" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
+<rect x="520" y="86" width="278.6953125" height="28" fill="#e5484d"/>
+<text x="531" y="105" font-size="14" font-weight="600" fill="#fff1f1">VEIL: between the agent and the world</text>
+<rect x="1020" y="100" width="540" height="430" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="1020" y="86" width="74.1171875" height="28" fill="#4da3f0"/>
+<text x="1031" y="105" font-size="14" font-weight="600" fill="#10202e">Outside</text>
+<rect x="40" y="600" width="340" height="120" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
+<rect x="40" y="586" width="110.69140625" height="28" fill="#3fbf66"/>
+<text x="51" y="605" font-size="14" font-weight="600" fill="#102016">Backup store</text>
+<rect x="70" y="150" width="280" height="170" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
+<text x="84" y="178.0" font-size="15" font-weight="600" fill="#ececec">Your agent (WAYNE)</text>
+<text x="84" y="202.0" font-size="12" fill="#a3a3aa">your tools, budgets and approver</text>
+<text x="84" y="218.0" font-size="12" fill="#a3a3aa">a journal per run, a JSONL trace</text>
+<text x="84" y="234.0" font-size="12" fill="#a3a3aa">tools wrapped by Rewind</text>
+<text x="84" y="250.0" font-size="12" fill="#a3a3aa">MCP servers in servers.json</text>
+<rect x="70" y="390.0" width="280" height="83" rx="7" fill="#1a2c2c" stroke="#22a6a6" stroke-width="2"/>
+<text x="84" y="418.0" font-size="15" font-weight="600" fill="#ececec">Rewind</text>
+<text x="84" y="442.0" font-size="12" fill="#a3a3aa">records every file change,</text>
+<text x="84" y="458.0" font-size="12" fill="#a3a3aa">restores before the bad step</text>
+<rect x="550" y="150" width="340" height="170" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
+<text x="564" y="178.0" font-size="15" font-weight="600" fill="#ececec">VEIL data plane</text>
+<text x="564" y="202.0" font-size="12" fill="#a3a3aa">LLM proxy: secrets and PII redacted,</text>
+<text x="564" y="218.0" font-size="12" fill="#a3a3aa">model allowlist, token limits</text>
+<text x="564" y="234.0" font-size="12" fill="#a3a3aa">MCP wrap: tool pins, rules, and the</text>
+<text x="564" y="250.0" font-size="12" fill="#a3a3aa">agent&#x27;s identity (AgentShield)</text>
+<rect x="550" y="390" width="340" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="564" y="418.0" font-size="15" font-weight="600" fill="#ececec">VEIL control plane</text>
+<text x="564" y="442.0" font-size="12" fill="#a3a3aa">one policy for every plane,</text>
+<text x="564" y="458.0" font-size="12" fill="#a3a3aa">approvals, a signed decision log</text>
+<rect x="1050" y="164.1" width="480" height="67" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1064" y="192.1" font-size="15" font-weight="600" fill="#ececec">Model API</text>
+<text x="1064" y="216.1" font-size="12" fill="#a3a3aa">Anthropic, OpenAI, or a local server</text>
+<rect x="1050" y="245.7" width="480" height="67" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1064" y="273.7" font-size="15" font-weight="600" fill="#ececec">MCP servers</text>
+<text x="1064" y="297.7" font-size="12" fill="#a3a3aa">GitHub, files, tickets, your own</text>
+<rect x="1050" y="398.0" width="480" height="67" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1064" y="426.0" font-size="15" font-weight="600" fill="#ececec">Approver</text>
+<text x="1064" y="450.0" font-size="12" fill="#a3a3aa">a person who answers the ask: allow or deny</text>
+<rect x="70" y="635" width="280" height="67" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="84" y="663.0" font-size="15" font-weight="600" fill="#ececec">ARK</text>
+<text x="84" y="687.0" font-size="12" fill="#a3a3aa">immutable, replicated storage</text>
+<path d="M350,197.6 L550,197.6" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M550.0,197.6 L541.0,201.7 L541.0,193.5 Z" fill="#9a9aa0"/>
+<path d="M350,279.2 L550,279.2" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M550.0,279.2 L541.0,283.2 L541.0,275.1 Z" fill="#9a9aa0"/>
+<path d="M890,197.6 L1050,197.6" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1050.0,197.6 L1041.0,201.7 L1041.0,193.5 Z" fill="#9a9aa0"/>
+<path d="M890,279.2 L1050,279.2" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1050.0,279.2 L1041.0,283.2 L1041.0,275.1 Z" fill="#9a9aa0"/>
+<path d="M210.0,320 L210.0,390.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M210.0,390.0 L205.9,381.0 L214.1,381.0 Z" fill="#9a9aa0"/>
+<path d="M350,431.5 L550,431.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-dasharray="7 5" stroke-linejoin="round"/>
+<path d="M550.0,431.5 L541.0,435.6 L541.0,427.4 Z" fill="#9a9aa0"/>
+<path d="M720.0,390 L720.0,320" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-dasharray="7 5" stroke-linejoin="round"/>
+<path d="M720.0,320.0 L724.0,329.0 L716.0,329.0 Z" fill="#9a9aa0"/>
+<path d="M890,431.5 L1050,431.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1050.0,431.5 L1041.0,435.6 L1041.0,427.4 Z" fill="#9a9aa0"/>
+<path d="M210.0,473.0 L210.0,635" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M210.0,635.0 L205.9,626.0 L214.1,626.0 Z" fill="#9a9aa0"/>
+<rect x="417.3125" y="187.6" width="65.375" height="20" fill="#1e1e1e"/>
+<text x="450.0" y="202.1" font-size="12" text-anchor="middle" fill="#dcdcdf">base URL</text>
+<rect x="407.314453125" y="269.2" width="85.37109375" height="20" fill="#1e1e1e"/>
+<text x="450.0" y="283.7" font-size="12" text-anchor="middle" fill="#dcdcdf">veil mcp wrap</text>
+<rect x="931.306640625" y="187.6" width="77.38671875" height="20" fill="#1e1e1e"/>
+<text x="970.0" y="202.1" font-size="12" text-anchor="middle" fill="#dcdcdf">provider API</text>
+<rect x="950.666015625" y="269.2" width="38.66796875" height="20" fill="#1e1e1e"/>
+<text x="970.0" y="283.7" font-size="12" text-anchor="middle" fill="#dcdcdf">MCP</text>
+<rect x="173.646484375" y="345.0" width="72.70703125" height="20" fill="#2b2620"/>
+<text x="210.0" y="359.5" font-size="12" text-anchor="middle" fill="#dcdcdf">wraps tools</text>
+<rect x="404.630859375" y="421.5" width="90.73828125" height="20" fill="#1e1e1e"/>
+<text x="450.0" y="436.0" font-size="12" text-anchor="middle" fill="#dcdcdf">anchor hashes</text>
+<rect x="668.6328125" y="345.0" width="102.734375" height="20" fill="#2f2224"/>
+<text x="720.0" y="359.5" font-size="12" text-anchor="middle" fill="#dcdcdf">policy · decisions</text>
+<rect x="929.638671875" y="421.5" width="80.72265625" height="20" fill="#1e1e1e"/>
+<text x="970.0" y="436.0" font-size="12" text-anchor="middle" fill="#dcdcdf">ask a person</text>
+<rect x="186.32421875" y="544.0" width="47.3515625" height="20" fill="#1e1e1e"/>
+<text x="210.0" y="558.5" font-size="12" text-anchor="middle" fill="#dcdcdf">history</text>
+</svg>
