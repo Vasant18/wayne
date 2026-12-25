@@ -28,6 +28,7 @@ import (
 
 	"github.com/Vasant18/wayne"
 	"github.com/Vasant18/wayne/internal/providers"
+	"github.com/Vasant18/wayne/internal/version"
 	"github.com/Vasant18/wayne/journal"
 	"github.com/Vasant18/wayne/llm"
 	"github.com/Vasant18/wayne/llm/anthropic"
@@ -69,6 +70,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	journalPath := fl.String("journal", "", "record the run in this file so it can be resumed")
 	resumePath := fl.String("resume", "", "resume the run recorded in this file (use the same -dir, -write and -mcp)")
 	mcpPath := fl.String("mcp", "", "load tools from the MCP servers in this JSON file")
+	showVersion := fl.Bool("version", false, "print the version and exit")
 	explore := fl.Bool("explore", false, "give the agent a read-only sub-agent for wide searches of the workspace")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: wayne [flags] task...")
@@ -77,6 +79,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	if err := fl.Parse(args); err != nil {
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, version.String("wayne"))
+		return 0
 	}
 	task := strings.TrimSpace(strings.Join(fl.Args(), " "))
 	if (task == "") == (*resumePath == "") || (*journalPath != "" && *resumePath != "") {

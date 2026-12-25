@@ -27,6 +27,7 @@ import (
 	"github.com/Vasant18/wayne"
 	"github.com/Vasant18/wayne/eval"
 	"github.com/Vasant18/wayne/internal/providers"
+	"github.com/Vasant18/wayne/internal/version"
 	"github.com/Vasant18/wayne/llm"
 	"github.com/Vasant18/wayne/tool"
 	"github.com/Vasant18/wayne/tools/files"
@@ -64,8 +65,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	maxSteps := fl.Int("max-steps", 20, "model calls per trial")
 	timeout := fl.Duration("timeout", 5*time.Minute, "time per trial")
 	keep := fl.Bool("keep", false, "keep each trial's workspace")
+	showVersion := fl.Bool("version", false, "print the version and exit")
 	if err := fl.Parse(args); err != nil {
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, version.String("wayne-eval"))
+		return 0
 	}
 	if *casesPath == "" || fl.NArg() > 0 || (*recordDir != "" && *replayDir != "") {
 		fmt.Fprintln(stderr, "usage: wayne-eval -cases file.json [-record dir | -replay dir] [flags]")

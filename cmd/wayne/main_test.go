@@ -331,3 +331,11 @@ func TestNoTaskIsUsageError(t *testing.T) {
 		t.Errorf("exit %d", code)
 	}
 }
+
+func TestVersionFlagPrintsTheBuildAndRunsNothing(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"-version"}, strings.NewReader(""), &out, &errb)
+	if code != 0 || !strings.HasPrefix(out.String(), "wayne v") || errb.Len() != 0 {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
